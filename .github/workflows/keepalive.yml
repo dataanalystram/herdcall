@@ -1,0 +1,22 @@
+# Keep the free Render service awake ONLY during judging (4-16 Feb 2027; judging ends 16 Feb 5 pm PT = 17 Feb 01:00 UTC).
+# A sleeping free service takes ~50 s to wake, long enough to break a judge's phone call. Outside these dates
+# the cron below never fires, so the service sleeps and stays well inside Render's 750 free hours a month.
+name: keep-alive (judging only)
+on:
+  schedule:
+    - cron: "*/10 * 4-17 2 *"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: ping /healthz during 4 Feb 00:00 UTC - 17 Feb 02:00 UTC 2027 only
+        run: |
+          now=$(date -u +%s)
+          start=$(date -u -d '2027-02-04T00:00:00Z' +%s)
+          end=$(date -u -d '2027-02-17T02:00:00Z' +%s)
+          if [ "$now" -lt "$start" ] || [ "$now" -gt "$end" ]; then echo "outside judging window; not pinging"; exit 0; fi
+          curl -fsS -m 90 --retry 2 https://herdcall.onrender.com/healthz
