@@ -117,7 +117,7 @@ Going live on a real Twilio number: [docs/DEPLOY.md](docs/DEPLOY.md).
 ## Tests
 
 ```bash
-pytest -q                 # 408 backend tests: rules, NLU (adversarial), dialogue, CR protocol, signatures, PDF, LLM failure
+pytest -q                 # 412 backend tests: rules, NLU (adversarial), dialogue, CR protocol, signatures, PDF, LLM failure
 ruff check . && bandit -q -r herdcall -lll
 (cd web && npm test)      # 29 vitest
 cd e2e && npm i && BASE_URL=https://herdcall.onrender.com npx playwright test   # against the deployed site
