@@ -15,6 +15,7 @@ import asyncio
 import json
 import logging
 import os
+import re
 import time
 from typing import Any
 
@@ -140,8 +141,10 @@ def normalise_slots(args: dict[str, Any]) -> dict[str, Any]:
             if s in ("her", "she", "the cow"):
                 out[k] = "her"
             else:
-                nums = find_numbers(s)
-                if nums:
+                # only a bare number ("52", "fifty-two", "cow 52"); never "the brown one"
+                bare = re.sub(r"^(cow|number|no\.?|animal|heifer)\s+", "", s)
+                nums = find_numbers(bare)
+                if len(nums) == 1 and nums[0].start == 0 and nums[0].end >= len(bare.rstrip(" .")):
                     out[k] = nums[0].as_int
         elif k == "quantity_ml":
             try:
