@@ -68,3 +68,26 @@ def test_possible_duplicates_flagged(Session):
     text = " ".join(pages(Session))
     assert text.count("dup?") >= 3  # both rows + the legend
     assert "possible duplicate (2 rows)" in text
+
+
+def test_header_facts_never_overlap():
+    from fpdf import FPDF
+
+    from herdcall.auditpack import fact_layout
+    pdf = FPDF(orientation="L", format="A4")
+    pdf.add_page()
+    pdf.set_font("Helvetica", "", 10)
+    facts = [("Herd number", "R1550017"), ("Herd owner", "Ram"),
+             ("Usual supplier", "Ballyhoura Vet Supplies (demo), Main St, Kilfinane, Co. Limerick"),
+             ("Generated", "30 Dec 2026 18:20 Europe/Dublin"), ("Remedy records (current)", "4"),
+             ("Animals on withdrawal today", "4"), ("Data", "DEMO HERD - sample records for illustration")]
+    boxes = fact_layout(pdf, facts)
+    assert len(boxes) == len(facts)
+    for x, y, lab_w, val_w, k, v in boxes:
+        assert pdf.get_string_width(k) <= lab_w  # label fits its slot
+        assert pdf.get_string_width(v) <= val_w  # value fits its slot
+        assert x + lab_w + val_w <= pdf.w - 12 + 0.01  # inside the page margin
+    spans = [(round(y, 2), x, x + lab_w + val_w) for x, y, lab_w, val_w, _, _ in boxes]
+    for i, a in enumerate(spans):
+        for b in spans[i + 1:]:
+            assert a[0] != b[0] or a[2] <= b[1] or b[2] <= a[1]  # same line: no horizontal overlap
