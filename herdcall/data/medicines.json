@@ -737,6 +737,150 @@
         "dectomax injectable"
       ],
       "spc_url": "https://assets.hpra.ie/products/Animal/142/VPA10387-019-001-CRN00DKJK-22-12-2023-national_spc_08012024144748.pdf"
+    },
+    {
+      "id": "excenel_flow",
+      "name": "EXCENEL Flow 50 mg/ml suspension for injection for pigs and cattle",
+      "spoken": "Excenel",
+      "licence": "VPA10387/033/001",
+      "active": "Ceftiofur (as hydrochloride)",
+      "kind": "antibiotic injection",
+      "pom": true,
+      "brand": "Excenel",
+      "form": "injection",
+      "meat_days": 6,
+      "milk": {
+        "status": "zero",
+        "hours": 0,
+        "milkings": null
+      },
+      "spc_text": "Pigs: Meat and offal: 2 days. Cattle: Meat and offal: 6 days; milk: zero hours.",
+      "aliases": [
+        "excenel",
+        "excenel flow",
+        "excenel rtu",
+        "excenel r t u",
+        "exenel",
+        "excel nel"
+      ],
+      "spc_url": "https://assets.hpra.ie/products/Animal/144/VPA10387-033-001-CRN00F5SV-29-10-2024-national_spc_31102024000859.pdf",
+      "basis_note": "SPC section 3.12 (revised 17/10/2024). Course: daily for 3 to 5 days; withdrawal runs from the last injection."
+    },
+    {
+      "id": "ubrolexin_lc",
+      "name": "Ubrolexin intramammary suspension for lactating dairy cows",
+      "spoken": "Ubrolexin tubes",
+      "licence": "VPA10454/016/001",
+      "active": "Cefalexin + kanamycin",
+      "kind": "mastitis tube",
+      "pom": true,
+      "brand": "Ubrolexin",
+      "form": "tube",
+      "meat_days": 10,
+      "milk": {
+        "status": "withdrawal",
+        "hours": 120,
+        "milkings": null
+      },
+      "spc_text": "Meat and offal: 10 days. Milk: 5 days.",
+      "aliases": [
+        "ubrolexin",
+        "ubrolexin tubes",
+        "ubrolexin tube",
+        "ubro lexin",
+        "ubrolexen"
+      ],
+      "spc_url": "https://assets.hpra.ie/products/Animal/619/ie-spc-iev0221001-mr-vpa10454016001-en_17092025095001.pdf",
+      "caveat": "Withdrawal runs from the last tube of the course.",
+      "basis_note": "SPC section 3.12 (revised 09/09/2025). Two treatments 24 hours apart; milk 5 days = 120 h from the last tube."
+    },
+    {
+      "id": "mastiplan_lc",
+      "name": "Mastiplan LC, 300mg/20mg (Cefapirin/Prednisolone), intramammary suspension for lactating cows",
+      "spoken": "Mastiplan tubes",
+      "licence": "VPA10996/205/001",
+      "active": "Cefapirin + prednisolone",
+      "kind": "mastitis tube",
+      "pom": true,
+      "brand": "Mastiplan",
+      "form": "tube",
+      "meat_days": 4,
+      "milk": {
+        "status": "withdrawal",
+        "hours": 132,
+        "milkings": null
+      },
+      "spc_text": "Meat and offal: 4 days (96 hours) Milk: 5.5 days (132 hours)",
+      "aliases": [
+        "mastiplan",
+        "mastiplan lc",
+        "mastiplan tubes",
+        "mastiplan tube",
+        "masti plan"
+      ],
+      "spc_url": "https://assets.hpra.ie/products/Animal/2360/ie-spc-itv0121001-vpa10996-205-001-en_20082026143357.pdf",
+      "caveat": "Withdrawal runs from the last tube of the course.",
+      "basis_note": "SPC section 3.12 (revised 15/02/2023). Four tubes at 12-hour intervals; withdrawal from the last tube."
+    },
+    {
+      "id": "noroclav_lc",
+      "name": "Noroclav Intramammary Suspension for Lactating Cows",
+      "spoken": "Noroclav tubes",
+      "licence": "VPA22664/090/001",
+      "active": "Amoxicillin + clavulanic acid + prednisolone",
+      "kind": "mastitis tube",
+      "pom": true,
+      "brand": "Noroclav",
+      "form": "tube",
+      "meat_days": 7,
+      "milk": {
+        "status": "withdrawal",
+        "hours": 84,
+        "milkings": null
+      },
+      "spc_text": "Meat and offal: 7 days. Milk: 84 hours.",
+      "aliases": [
+        "noroclav tubes",
+        "noroclav tube",
+        "noroclav lc",
+        "noroclav lactating",
+        "noroclav intramammary",
+        "norclav tubes"
+      ],
+      "spc_url": "https://assets.hpra.ie/products/Animal/4688/ie-spc-iev05361a013-mr-vpa22664-090-001-en_18122024142913.pdf",
+      "caveat": "Withdrawal runs from the last tube of the course.",
+      "basis_note": "SPC section 3.12 (revised 16/12/2024). Three tubes 12 hours apart. Noroclav injection is a different product (not in this table): a bare 'Noroclav' is asked, never assumed to be the tube.",
+      "other_forms": [
+        "injection"
+      ]
+    },
+    {
+      "id": "bovaclox_dc",
+      "name": "Bovaclox DC Intramammary Suspension",
+      "spoken": "Bovaclox dry cow tubes",
+      "licence": "VPA22664/005/001",
+      "active": "Cloxacillin (benzathine) + ampicillin",
+      "kind": "dry cow tube",
+      "pom": true,
+      "brand": "Bovaclox",
+      "form": "tube",
+      "meat_days": 28,
+      "milk": {
+        "status": "dry_cow",
+        "hours": 120,
+        "milkings": null,
+        "min_days": 45
+      },
+      "spc_text": "Meat and offal: 28 days. Milk: 120 hours. Do not use in cows with a short dry period. Not intended for use within 45 days of calving. Should a cow calve earlier than 45 days after the last treatment, milk for human consumption may only be taken from 45 days plus 120 hours after the last treatment.",
+      "aliases": [
+        "bovaclox",
+        "bovaclox dc",
+        "bovaclox dry cow",
+        "bovaclox tubes",
+        "bova clox"
+      ],
+      "spc_url": "https://assets.hpra.ie/products/Animal/2385/VPA22664-005-001-CRN00F08J-12-04-2024-nationalspc_18042024154600.pdf",
+      "basis_note": "SPC section 3.12 (revised 12/04/2024). Bovaclox DC Xtra is a separate product (not in this table)."
     }
   ],
   "brands": {
@@ -794,6 +938,20 @@
     "Dectomax": [
       "dectomax",
       "decto max"
+    ],
+    "Excenel": [
+      "excenel",
+      "exenel"
+    ],
+    "Ubrolexin": [
+      "ubrolexin"
+    ],
+    "Mastiplan": [
+      "mastiplan"
+    ],
+    "Noroclav": [],
+    "Bovaclox": [
+      "bovaclox"
     ]
   },
   "generic_aliases": {

@@ -72,6 +72,21 @@ def medicines() -> dict[str, Medicine]:
 
 
 @lru_cache(maxsize=1)
+def _other_forms() -> frozenset[str]:
+    """Products whose brand also comes in a form not on the list (json 'other_forms')."""
+    raw = json.loads(DATA.read_text(encoding="utf-8"))
+    return frozenset(p["id"] for p in raw["products"] if p.get("other_forms"))
+
+
+@lru_cache(maxsize=1)
+def _bare_brands() -> frozenset[str]:
+    """Brand names on their own ('cepravin', 'excenel'): a product alias that is just the brand."""
+    raw = json.loads(DATA.read_text(encoding="utf-8"))
+    return frozenset(_norm(b) for b in raw.get("brands", {})) | frozenset(
+        _norm(w) for words in raw.get("brands", {}).values() for w in words)
+
+
+@lru_cache(maxsize=1)
 def _brand_table() -> tuple[dict[str, tuple[str, ...]], dict[str, tuple[str, ...]]]:
     """(brand alias -> product ids of that brand, generic alias -> product ids)."""
     raw = json.loads(DATA.read_text(encoding="utf-8"))
@@ -167,9 +182,17 @@ def match_medicine(spoken: str, context: str = "") -> MedMatch | None:
         if forms and med.form and med.form not in forms and len(siblings) > 1:
             # 'a shot of Engemycin spray': the words contradict the name, so ask rather than pick
             return MedMatch(siblings, med.brand)
+        if forms and med.form and med.form not in forms and best[2].strip() in _bare_brands():
+            # 'Noroclav injection' when only the Noroclav TUBE is on the list: not this product, never guessed
+            return None
         return MedMatch((med.id,), med.brand)
     if brand_hit:
         ids = brand_hit[1]
+        forms = form_cues(cue_text)
+        if forms and len(ids) == 1 and meds[ids[0]].form and meds[ids[0]].form not in forms:
+            return None  # the only product of this brand on the list is another form: unknown, not a guess
+        if not forms and len(ids) == 1 and ids[0] in _other_forms():
+            return None  # a bare brand that is also sold in a form HerdCall doesn't carry (Noroclav injection)
         opts = narrow(ids, cue_text) if len(ids) > 1 else list(ids)
         brand = meds[ids[0]].brand if len(ids) and len({meds[i].brand for i in ids}) == 1 else ""
         return MedMatch(tuple(opts), brand)

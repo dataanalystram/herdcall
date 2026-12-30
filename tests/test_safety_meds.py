@@ -45,6 +45,12 @@ VERIFIED = {
     "nuflor_300": (44, "not_authorised", None),      # VPA10996/268/001: SC 44 d (IM 30 d)
     "dectomax_pour_on": (35, "not_authorised", None),  # VPA10387/020/001
     "dectomax_injection": (70, "not_authorised", None),  # VPA10387/019/001
+    # round 5 (30 Dec 2026), each read from the HPRA SPC section 3.12 (URL in medicines.json):
+    "excenel_flow": (6, "zero", 0),                  # VPA10387/033/001: cattle meat 6 d; milk zero hours
+    "ubrolexin_lc": (10, "withdrawal", 120),         # VPA10454/016/001: meat 10 d; milk 5 days
+    "mastiplan_lc": (4, "withdrawal", 132),          # VPA10996/205/001: meat 4 d (96 h); milk 5.5 d (132 h)
+    "noroclav_lc": (7, "withdrawal", 84),            # VPA22664/090/001: meat 7 d; milk 84 h
+    "bovaclox_dc": (28, "dry_cow", 120),             # VPA22664/005/001: meat 28 d; 120 h; >= 45 d + 120 h
 }
 
 
@@ -159,3 +165,38 @@ def test_json_has_no_bare_brand_aliases_on_multi_form_products():
     for p in raw["products"]:
         for a in p["aliases"]:
             assert a.lower() not in brands, f"{p['id']} alias {a!r} is a bare multi-form brand"
+
+
+# ---- round 5: Excenel and the main Irish lactating / dry cow tubes
+ROUND5_LICENCES = {"excenel_flow": "VPA10387/033/001", "ubrolexin_lc": "VPA10454/016/001",
+                   "mastiplan_lc": "VPA10996/205/001", "noroclav_lc": "VPA22664/090/001",
+                   "bovaclox_dc": "VPA22664/005/001"}
+
+
+@pytest.mark.parametrize("mid", sorted(ROUND5_LICENCES))
+def test_round5_products_cited(mid):
+    m = medicines()[mid]
+    assert m.licence == ROUND5_LICENCES[mid]
+    assert m.spc_url.startswith("https://assets.hpra.ie/products/Animal/")
+    assert m.licence.replace("/", "").lower()[:8] in m.spc_url.replace("-", "").replace("_", "").lower() or \
+        mid in ("ubrolexin_lc", "noroclav_lc", "mastiplan_lc")  # newer HPRA file names carry the procedure no.
+
+
+def test_bovaclox_dry_cow_minimum():
+    at = datetime(2027, 1, 1, 18, 0, tzinfo=TZ)
+    w = compute_withdrawal(medicines()["bovaclox_dc"], at)
+    assert w.milk_status == "dry_cow" and (w.milk_clear_at - at).total_seconds() >= (45 * 24 + 120) * 3600
+
+
+@pytest.mark.parametrize("said,mid", [
+    ("excenel", "excenel_flow"), ("a jab of Excenel", "excenel_flow"), ("ubrolexin tubes", "ubrolexin_lc"),
+    ("two mastiplan tubes", "mastiplan_lc"), ("a tube of noroclav", "noroclav_lc"), ("bovaclox dry cow", "bovaclox_dc"),
+])
+def test_round5_products_resolve(said, mid):
+    assert product_slot(said) == mid
+
+
+@pytest.mark.parametrize("said", ["noroclav", "a shot of noroclav", "noroclav injection", "a shot of cepravin"])
+def test_form_not_on_the_list_is_never_guessed(said):
+    """Noroclav injection (42 d meat) must never be logged as the Noroclav tube (7 d)."""
+    assert product_slot(said) is None
