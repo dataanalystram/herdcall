@@ -105,6 +105,7 @@ class _Pack(FPDF):
                            "Records written by phone and confirmed by the caller before saving."), align="C")
 
     def h2(self, text: str, sub: str = ""):
+        self.need(34)  # heading + description + table header + at least two rows
         self.ln(2)
         self.set_font("Helvetica", "B", 13)
         self.set_text_color(*INK)
@@ -115,28 +116,34 @@ class _Pack(FPDF):
             self.multi_cell(0, 4.2, _t(sub), new_x="LMARGIN", new_y="NEXT")
         self.ln(1.5)
 
-    def table(self, cols: list[tuple[str, float]], rows: list[list[str]], tones: list[tuple | None] | None = None):
+    def need(self, mm: float) -> None:
+        """Start a new page unless ``mm`` of space is left (keeps a heading with its table's first rows)."""
+        if self.get_y() + mm > self.h - 14:
+            self.add_page()
+
+    def table(self, cols: list[tuple[str, float]], rows: list[list[str]],
+              tones: list[dict[int, tuple]] | None = None):
+        """Per-cell tones only (a whole row in red is hard to read); the header row repeats on every page."""
         usable = self.w - 24
         total = sum(w for _, w in cols)
         widths = [usable * w / total for _, w in cols]
-        self.set_font("Helvetica", "B", 7.5)
         self.set_fill_color(*PAPER2)
         self.set_text_color(*INK)
         self.set_draw_color(*LINE)
-        with self.table_ctx(widths) as t:
-            t.row([h for h, _ in cols], header=True)
+        with self.table_ctx(widths, [h for h, _ in cols]) as t:
+            t.header()
             self.set_font("Helvetica", "", 7.5)
             for i, r in enumerate(rows):
-                t.row(r, tone=(tones[i] if tones else None))
+                t.row(r, tones=(tones[i] if tones else None))
         self.ln(2)
 
-    def table_ctx(self, widths: list[float]):
-        return _Table(self, widths)
+    def table_ctx(self, widths: list[float], headers: list[str]):
+        return _Table(self, widths, headers)
 
 
 class _Table:
-    def __init__(self, pdf: _Pack, widths: list[float]):
-        self.pdf, self.widths = pdf, widths
+    def __init__(self, pdf: _Pack, widths: list[float], headers: list[str]):
+        self.pdf, self.widths, self.headers = pdf, widths, headers
 
     def __enter__(self):
         return self
@@ -144,7 +151,12 @@ class _Table:
     def __exit__(self, *exc):
         return False
 
-    def row(self, cells: list[str], header: bool = False, tone: tuple | None = None):
+    def header(self) -> None:
+        self.pdf.set_font("Helvetica", "B", 7.5)
+        self.row(self.headers, header=True)
+        self.pdf.set_font("Helvetica", "", 7.5)
+
+    def row(self, cells: list[str], header: bool = False, tones: dict[int, tuple] | None = None):
         pdf = self.pdf
         line_h = 3.8
         texts = [_t(c) for c in cells]
@@ -155,16 +167,20 @@ class _Table:
         h = max(heights)
         if pdf.get_y() + h > pdf.h - 14:
             pdf.add_page()
+            if not header:
+                self.header()  # repeat the column names on the new page
         x0, y0 = pdf.get_x(), pdf.get_y()
-        for w, txt in zip(self.widths, texts, strict=True):
+        for i, (w, txt) in enumerate(zip(self.widths, texts, strict=True)):
             x = pdf.get_x()
-            if header:
-                pdf.rect(x, y0, w, h, style="DF")
-            else:
-                pdf.rect(x, y0, w, h, style="D")
+            pdf.rect(x, y0, w, h, style="DF" if header else "D")
+            tone = (tones or {}).get(i)
             pdf.set_text_color(*(tone or INK))
+            if tone and not header:
+                pdf.set_font("Helvetica", "B", 7.5)
             pdf.set_xy(x + 0.8, y0 + 0.8)
             pdf.multi_cell(w - 1.6, line_h, txt, align="L")
+            if tone and not header:
+                pdf.set_font("Helvetica", "", 7.5)
             pdf.set_xy(x + w, y0)
         pdf.set_xy(x0, y0 + h)
         pdf.set_text_color(*INK)
@@ -219,12 +235,17 @@ def build_audit_pack(s: Session, herd_id: int, now: datetime) -> bytes:
     ]
     if herd.demo:
         facts.append(("Data", "DEMO HERD - sample records for illustration"))
-    for k, v in facts:
+    col_w = (pdf.w - 24) / 2
+    for i, (k, v) in enumerate(facts):  # two columns: the cover is a header block, not a blank page
+        x = 12 + (i % 2) * col_w
+        if i % 2 == 0 and i:
+            pdf.ln(5.6)
+        pdf.set_x(x)
         pdf.set_text_color(*INK2)
-        pdf.cell(62, 6.5, _t(k))
+        pdf.cell(46, 5.6, _t(k))
         pdf.set_text_color(*INK)
-        pdf.cell(0, 6.5, _t(v), new_x="LMARGIN", new_y="NEXT")
-    pdf.ln(3)
+        pdf.cell(col_w - 46, 5.6, _t(v))
+    pdf.ln(8)
     pdf.set_font("Helvetica", "", 9)
     pdf.set_text_color(*INK2)
     pdf.multi_cell(0, 4.6, _t(
@@ -235,8 +256,11 @@ def build_audit_pack(s: Session, herd_id: int, now: datetime) -> bytes:
         "Milk: the end of the label withdrawal is not a guarantee of a clear milk test - test before milk "
         "goes back in the tank (HPRA). Keep these records for at least 5 years."))
 
-    # ---- 1 register
-    pdf.add_page()
+    pdf.set_draw_color(*LINE)
+    pdf.line(12, pdf.get_y() + 1, pdf.w - 12, pdf.get_y() + 1)
+    pdf.ln(2)
+
+    # ---- 1 register (starts on page 1)
     pdf.h2("1. Animal remedies register",
            "One row per record, current revision only. Art 108(2): date of first administration, product, licence, "
            "quantity, animal, duration of treatment, supplier and evidence of acquisition, withdrawal period (even if "
@@ -245,6 +269,7 @@ def build_audit_pack(s: Session, herd_id: int, now: datetime) -> bytes:
             ("Given by", 9), ("Vet", 10), ("Meat w/d ends", 10), ("Milk w/d ends", 12), ("Supplier / evidence", 14),
             ("Rev", 4)]
     rows, tones = [], []
+    dup_ids = _possible_duplicates(current)
     for t in current:
         ev = events.get(t.event_id)
         milk = _milk_cell(t)
@@ -254,9 +279,27 @@ def build_audit_pack(s: Session, herd_id: int, now: datetime) -> bytes:
         rows.append([_local(t.administered_at), _label(animals.get(t.animal_id)),
                      f"{t.product_name} ({t.licence or '-'})", f"{t.quantity_ml:g} ml",
                      f"{t.course_days} d", t.administered_by or "-", t.prescribing_vet or "-", meat, milk, sup,
-                     str(ev.revision if ev else 1)])
-        tones.append(RUST if t in on_wd else None)
+                     str(ev.revision if ev else 1) + (" dup?" if t.id in dup_ids else "")])
+        tone: dict[int, tuple] = {}
+        if t in on_wd:  # only the withdrawal cells, never the whole row
+            if t.meat_clear_on is None or t.meat_clear_on > today:
+                tone[7] = RUST
+            if t.milk_status in ("withdrawal", "dry_cow", "check_label") and (t.milk_clear_at is None
+                                                                             or t.milk_clear_at > now):
+                tone[8] = RUST
+        if not t.supplier or not t.evidence_of_acquisition:
+            tone[9] = HAY
+        if t.id in dup_ids:
+            tone[10] = HAY
+        tones.append(tone)
     pdf.table(cols, rows or [["No remedy records yet."] + [""] * 10], tones if rows else None)
+    if dup_ids:
+        pdf.set_font("Helvetica", "", 8)
+        pdf.set_text_color(*INK2)
+        pdf.multi_cell(0, 4, _t(f"dup? = possible duplicate ({len(dup_ids)} rows): same animal and product logged "
+                                "within 10 minutes. Check both before signing."),
+                       new_x="LMARGIN", new_y="NEXT")
+        pdf.ln(1)
 
     # ---- 2 withdrawal calendar
     pdf.h2("2. Withdrawal calendar", f"Animals still inside a label withdrawal period on {_d(today)}.")
@@ -291,7 +334,7 @@ def build_audit_pack(s: Session, herd_id: int, now: datetime) -> bytes:
             status, tone = "Open", None
         crow.append([c.tag or "untagged", str(dam.mgmt_no) if dam and dam.mgmt_no is not None else "-",
                      _d(c.dob), _d(tag_by), _d(c.tagged_on), _d(reg_by), _d(c.registered_on), status])
-        ctone.append(tone)
+        ctone.append({7: tone} if tone else {})
     pdf.table([("Calf tag", 14), ("Dam", 6), ("Born", 10), ("Tag by", 10), ("Tagged", 10), ("Register by", 10),
                ("Registered", 10), ("Status", 12)], crow or [["No calves.", "", "", "", "", "", "", ""]],
               ctone if crow else None)
@@ -338,4 +381,39 @@ def build_audit_pack(s: Session, herd_id: int, now: datetime) -> bytes:
         for name, url in spcs:
             pdf.set_text_color(*GRASS)
             pdf.multi_cell(0, 4, _t(f"{name}: {url}"), new_x="LMARGIN", new_y="NEXT", link=url)
+    # ---- declaration
+    pdf.need(46)
+    pdf.ln(4)
+    pdf.set_font("Helvetica", "B", 11)
+    pdf.set_text_color(*INK)
+    pdf.cell(0, 7, "Declaration", new_x="LMARGIN", new_y="NEXT")
+    pdf.set_font("Helvetica", "", 9)
+    pdf.multi_cell(0, 4.6, _t(
+        "I confirm that this register is a true record of the veterinary medicines administered to animals on "
+        "this holding, and that I have completed or attached the supplier and evidence of acquisition for each."),
+        new_x="LMARGIN", new_y="NEXT")
+    pdf.ln(9)
+    y = pdf.get_y()
+    pdf.set_draw_color(*INK2)
+    for x, label in ((12, "Signed (herd owner / keeper)"), (112, "Name in capitals"), (212, "Date")):
+        pdf.line(x, y, x + 80 if x < 212 else pdf.w - 12, y)
+        pdf.set_xy(x, y + 1)
+        pdf.set_font("Helvetica", "", 8)
+        pdf.set_text_color(*INK2)
+        pdf.cell(80, 4, _t(label))
+    pdf.ln(12)
+    pdf.set_font("Helvetica", "", 8)
+    pdf.multi_cell(0, 4, _t("Generated by HerdCall from records the caller confirmed by voice or keypad. HerdCall "
+                            "does not file to AIM or ICBF and gives no dosing advice."), new_x="LMARGIN", new_y="NEXT")
     return bytes(pdf.output())
+
+
+def _possible_duplicates(rows: list[Treatment]) -> set[int]:
+    """Same animal and product logged twice within 10 minutes: flag both for the farmer to check."""
+    out: set[int] = set()
+    for i, a in enumerate(rows):
+        for b in rows[i + 1:]:
+            if a.animal_id == b.animal_id and a.medicine_id == b.medicine_id and a.product_name == b.product_name \
+                    and abs((a.administered_at - b.administered_at).total_seconds()) <= 600:
+                out.update((a.id, b.id))
+    return out
