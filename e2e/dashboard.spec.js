@@ -2,7 +2,8 @@
 import { test, expect } from '@playwright/test'
 import { ring, say } from './helpers.js'
 
-test('live dashboard: transcript, protocol log, latency, record inks in, audit pack', async ({ page, request }) => {
+test('live dashboard: transcript, protocol log, latency, record inks in, audit pack', async ({ page }) => {
+  const request = page.request // shares the page's cookie, so it reads this browser's own demo herd
   await page.goto('/app')
   await expect(page.getByRole('heading', { level: 1 })).toContainText(/Farm/)
   await expect(page.getByText(/farm time \d\d:\d\d/)).toBeVisible()

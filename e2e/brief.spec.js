@@ -2,7 +2,8 @@
 import { test, expect } from '@playwright/test'
 import { ring } from './helpers.js'
 
-test('7 am call speaks today\'s deadlines and repeats on 1', async ({ page, request }) => {
+test('7 am call speaks today\'s deadlines and repeats on 1', async ({ page }) => {
+  const request = page.request // shares the page's cookie, so it reads this browser's own demo herd
   const brief = await (await request.get('/api/brief')).json()
   expect(brief.next_at).toMatch(/T07:00:00/)
   await page.goto('/')

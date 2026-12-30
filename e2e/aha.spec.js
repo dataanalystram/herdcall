@@ -3,7 +3,8 @@
 import { test, expect } from '@playwright/test'
 import { ring, say } from './helpers.js'
 
-test('aha call: correction, read-back with label date, confirm, saved in the register', async ({ page, request }) => {
+test('aha call: correction, read-back with label date, confirm, saved in the register', async ({ page }) => {
+  const request = page.request // shares the page's cookie, so it reads this browser's own demo herd
   const before = (await (await request.get('/api/register')).json()).length
   await page.goto('/')
   await page.getByRole('button', { name: 'Speak (microphone)' }).isVisible().catch(() => {})
