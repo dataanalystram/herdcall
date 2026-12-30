@@ -98,6 +98,7 @@ class LLMBrain:
         self.name = label
         self.timeout_s = timeout_s
         self._client = client
+        self.last_raw: list[dict[str, Any]] = []
 
     async def interpret(self, utterance: str, ctx: Context) -> list[Intent]:
         body = {
@@ -111,7 +112,9 @@ class LLMBrain:
             "tools": [{"type": "function", "function": t} for t in TOOLS],
             "tool_choice": "auto",
         }
-        headers = {"Authorization": f"Bearer {self.api_key}", "Content-Type": "application/json"}
+        headers = {"Content-Type": "application/json"}
+        if self.api_key:  # an empty key lets an egress proxy that holds the key add it
+            headers["Authorization"] = f"Bearer {self.api_key}"
         client = self._client or httpx.AsyncClient(timeout=self.timeout_s, trust_env=False)
         try:
             r = await client.post(f"{self.base_url}/chat/completions", json=body, headers=headers,
@@ -123,6 +126,7 @@ class LLMBrain:
                 await client.aclose()
         msg = (data.get("choices") or [{}])[0].get("message") or {}
         intents: list[Intent] = []
+        self.last_raw = []
         for call in msg.get("tool_calls") or []:
             fn = call.get("function") or {}
             name = fn.get("name")
@@ -132,7 +136,9 @@ class LLMBrain:
                 args = json.loads(fn.get("arguments") or "{}")
             except json.JSONDecodeError:
                 args = {}
-            intents.append(Intent(name, normalise_slots(args if isinstance(args, dict) else {}, utterance)))
+            args = args if isinstance(args, dict) else {}
+            self.last_raw.append({"tool": name, "args": {k: v for k, v in args.items() if k != "notes"}})
+            intents.append(Intent(name, normalise_slots(args, utterance)))
         return intents or [Intent("unknown")]
 
 
@@ -192,29 +198,61 @@ def normalise_slots(args: dict[str, Any], utterance: str = "") -> dict[str, Any]
     return out
 
 
-class HybridBrain:
-    """LLM first (Groq, then Gemini), deterministic rules if both fail or time out."""
+PRODUCT_INTENTS = ("log_treatment", "provide", "correct")
 
-    def __init__(self, brains: list[Any], rules: RuleBrain | None = None):
+
+def cross_check(llm: list[Intent], rules: list[Intent]) -> list[Intent]:
+    """Safety net: if the model and the deterministic parser name DIFFERENT known products, HerdCall asks
+    which one ('#a|b') instead of trusting either. Withdrawal dates depend on getting this right."""
+    rule_prod = next((i.slots.get("product") for i in rules if i.name in PRODUCT_INTENTS
+                      and isinstance(i.slots.get("product"), str)), None)
+    if not rule_prod or rule_prod.startswith(("?", "#")):
+        return llm
+    out = []
+    for i in llm:
+        p = i.slots.get("product")
+        if i.name in PRODUCT_INTENTS and isinstance(p, str) and p != rule_prod and not p.startswith("#"):
+            opts = [rule_prod] if p.startswith("?") else [p, rule_prod]
+            i = Intent(i.name, {**i.slots, "product": opts[0] if len(opts) == 1 else "#" + "|".join(opts)})
+        out.append(i)
+    return out
+
+
+class HybridBrain:
+    """LLM first (Groq, then Gemini), deterministic rules if both fail or time out.
+
+    A provider that answers 429 (free-tier rate limit) or errors is rested for ``cooldown_s`` so a busy
+    minute doesn't add a timeout to every turn; the rules brain answers meanwhile."""
+
+    def __init__(self, brains: list[Any], rules: RuleBrain | None = None, cooldown_s: float = 30.0):
         self.brains = brains
         self.rules = rules or RuleBrain()
         self.name = "hybrid"
         self.last_used = "rules"
         self.last_ms = 0.0
+        self.last_raw: list[dict[str, Any]] = []
+        self.cooldown_s = cooldown_s
+        self.resting: dict[str, float] = {}
 
     async def interpret(self, utterance: str, ctx: Context) -> list[Intent]:
+        rules = self.rules.parse(utterance, ctx)
+        self.last_raw = []
         for brain in self.brains:
+            if self.resting.get(brain.name, 0) > time.monotonic():
+                continue
             t0 = time.perf_counter()
             try:
                 intents = await asyncio.wait_for(brain.interpret(utterance, ctx), timeout=brain.timeout_s + 0.5)
                 self.last_ms = (time.perf_counter() - t0) * 1000
                 if intents and intents[0].name != "unknown":
                     self.last_used = brain.name
-                    return intents
+                    self.last_raw = list(getattr(brain, "last_raw", []))
+                    return cross_check(intents, rules)
             except Exception as exc:  # network, rate limit, bad JSON: fall through  # noqa: BLE001
+                self.resting[brain.name] = time.monotonic() + self.cooldown_s
                 log.warning("brain %s failed: %s", brain.name, type(exc).__name__)
         t0 = time.perf_counter()
-        intents = self.rules.parse(utterance, ctx)
+        intents = rules
         self.last_ms = (time.perf_counter() - t0) * 1000
         self.last_used = "rules"
         return intents

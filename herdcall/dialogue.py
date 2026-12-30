@@ -152,9 +152,14 @@ class Dialogue:
             return Reply("", end=True)
         intents = await self.brain.interpret(utterance, self.context())
         parts: list[str] = []
+        brain_name = getattr(self.brain, "last_used", getattr(self.brain, "name", "?"))
+        raw = getattr(self.brain, "last_raw", None)
+        if raw and brain_name not in ("rules", "?"):
+            # what the model actually called, before HerdCall validated it (shown in the protocol log)
+            self._tool("llm_tool_calls", brain=brain_name, ms=round(getattr(self.brain, "last_ms", 0.0)),
+                       calls=raw)
         for intent in intents:
-            self._tool("nlu", intent=intent.name, slots=intent.slots,
-                       brain=getattr(self.brain, "last_used", getattr(self.brain, "name", "?")))
+            self._tool("nlu", intent=intent.name, slots=intent.slots, brain=brain_name)
             reply = self._apply(intent, parts, via="speech")
             if reply is not None:  # terminal (handoff / goodbye / dtmf prompt)
                 return self._remember(reply)

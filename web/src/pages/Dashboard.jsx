@@ -132,10 +132,10 @@ function LiveCall({ live, connected }) {
           </ol>
         ) : (
           <ol className="space-y-1 font-mono text-[12px] leading-snug">
-            {live.wire.length === 0 && <li className="font-sans text-sm text-ink-2">Every Conversation Relay message in and out, exactly as sent.</li>}
+            {live.wire.length === 0 && <li className="font-sans text-sm text-ink-2">Every Conversation Relay message in and out, exactly as sent, with the model's tool calls (◆) and what deterministic code computed (◇).</li>}
             {live.wire.map((w, i) => (
               <li key={i} className="break-all">
-                <span className={w.dir === 'in' ? 'text-grass' : 'text-rust'}>{w.dir === 'in' ? '→ in ' : '← out'}</span> {JSON.stringify(w.msg)}
+                <span className={w.dir === 'in' ? 'text-grass' : w.dir === 'tool' ? 'font-semibold text-hay' : 'text-rust'}>{w.dir === 'in' ? '→ in ' : w.dir === 'tool' ? (w.msg.name === 'llm_tool_calls' ? '◆ model' : '◇ code ') : '← out'}</span> {JSON.stringify(w.msg)}
               </li>
             ))}
           </ol>

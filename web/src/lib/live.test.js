@@ -38,3 +38,14 @@ describe('live call reducer (SSE events)', () => {
     expect(percentile([], 0.5)).toBeNull()
   })
 })
+
+import { liveReducer as r2, initialLive as i2 } from './live.js'
+import { test as t2, expect as e2 } from 'vitest'
+t2('tool events land in the protocol log', () => {
+  let s = r2(i2, { type: 'call_started', call_id: 7, channel: 'simulator', direction: 'inbound' })
+  s = r2(s, { type: 'tool', call_id: 7, name: 'llm_tool_calls', brain: 'groq', calls: [{ tool: 'query_status', args: { animal: '44' } }] })
+  s = r2(s, { type: 'tool', call_id: 8, name: 'nlu' })
+  e2(s.wire.length).toBe(1)
+  e2(s.wire[0].dir).toBe('tool')
+  e2(s.wire[0].msg.name).toBe('llm_tool_calls')
+})

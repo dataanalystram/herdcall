@@ -17,6 +17,12 @@ export function liveReducer(state, ev) {
     case 'wire':
       if (state.callId != null && ev.call_id !== state.callId) return state
       return { ...state, wire: [...state.wire, { dir: ev.dir, msg: ev.msg, at: Date.now() }].slice(-MAX_WIRE) }
+    case 'tool': {
+      // what the model called and what deterministic code computed, interleaved with the wire frames
+      if (state.callId != null && ev.call_id !== state.callId) return state
+      const { type, call_id, ...rest } = ev
+      return { ...state, wire: [...state.wire, { dir: 'tool', msg: rest, at: Date.now() }].slice(-MAX_WIRE) }
+    }
     case 'latency':
       return { ...state, latency: [...state.latency, { turn: ev.turn_ms, nlu: ev.nlu_ms, brain: ev.brain, call: ev.call_id }].slice(-40) }
     case 'draft':
