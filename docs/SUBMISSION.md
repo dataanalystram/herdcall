@@ -63,7 +63,7 @@ and that rings the farmer first when the law needs something from them.
   earlier of birth + 27 and tagging + 7). Register fields follow EU 2019/6 Art 108.
 - **Web:** React, Vite and Tailwind, with a live dashboard over Server-Sent Events. The browser simulator sends the
   exact Conversation Relay JSON to the same dialogue code.
-- **Quality:** 412 backend tests, including adversarial speech, every transcript from our internal judging rounds,
+- **Quality:** 413 backend tests, including adversarial speech, every transcript from our internal judging rounds,
   protocol and signature tests, and PDF layout. 29 front-end tests. Playwright end-to-end runs against the deployed
   site, axe WCAG 2.2 AA shows 0 serious issues, and Lighthouse scores ≥ 90. CI runs ruff, bandit, pip-audit,
   gitleaks and a Docker smoke test.
