@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowRight, FileText, Github, PhoneForwarded, AlarmClock, BookOpenCheck, Stethoscope } from 'lucide-react'
+import { ArrowRight, FileText, FolderGit2, PhoneForwarded, AlarmClock, BookOpenCheck, Stethoscope } from 'lucide-react'
 import Phone from '../components/Phone.jsx'
 import { api, AUDIT_PACK_URL, REPO_URL } from '../lib/api.js'
 import { day, dayTime } from '../lib/time.js'
@@ -37,7 +37,7 @@ function Nav() {
         <a href="#how" className="hidden rounded-md px-3 py-2 hover:bg-paper-2 sm:inline-block">How it works</a>
         <a href="/app" className="rounded-md px-3 py-2 hover:bg-paper-2">Dashboard</a>
         <a href={REPO_URL} className="grid h-10 w-10 place-items-center rounded-md hover:bg-paper-2" aria-label="Source code on GitHub">
-          <Github size={19} aria-hidden />
+          <FolderGit2 size={19} aria-hidden />
         </a>
       </nav>
     </header>
