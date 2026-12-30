@@ -150,7 +150,7 @@ class _Table:
         texts = [_t(c) for c in cells]
         heights = []
         for w, txt in zip(self.widths, texts, strict=True):
-            lines = pdf.multi_cell(w, line_h, txt, dry_run=True, output="LINES")
+            lines = pdf.multi_cell(w - 1.6, line_h, txt, dry_run=True, output="LINES", align="L")
             heights.append(max(1, len(lines)) * line_h + 1.6)
         h = max(heights)
         if pdf.get_y() + h > pdf.h - 14:
@@ -164,7 +164,7 @@ class _Table:
                 pdf.rect(x, y0, w, h, style="D")
             pdf.set_text_color(*(tone or INK))
             pdf.set_xy(x + 0.8, y0 + 0.8)
-            pdf.multi_cell(w - 1.6, line_h, txt)
+            pdf.multi_cell(w - 1.6, line_h, txt, align="L")
             pdf.set_xy(x + w, y0)
         pdf.set_xy(x0, y0 + h)
         pdf.set_text_color(*INK)
@@ -228,7 +228,7 @@ def build_audit_pack(s: Session, herd_id: int, now: datetime) -> bytes:
            "quantity, animal, duration of treatment, supplier and evidence of acquisition, withdrawal period (even if "
            "zero) - recorded here as the END date - and prescribing vet; DAFM adds the person who administered.")
     cols = [("First given", 11), ("Animal", 10), ("Product (licence)", 17), ("Qty", 5), ("Course", 5),
-            ("Given by", 9), ("Vet", 10), ("Meat w/d ends", 10), ("Milk w/d ends", 12), ("Supplier / evidence", 12),
+            ("Given by", 9), ("Vet", 10), ("Meat w/d ends", 10), ("Milk w/d ends", 12), ("Supplier / evidence", 14),
             ("Rev", 4)]
     rows, tones = [], []
     for t in current:
@@ -237,7 +237,8 @@ def build_audit_pack(s: Session, herd_id: int, now: datetime) -> bytes:
                 "0 h (zero)" if t.milk_status == "zero" else
                 f"{_local(t.milk_clear_at)} ({t.milk_withdrawal_hours} h)" if t.milk_clear_at else t.milk_status)
         meat = f"{_d(t.meat_clear_on)} ({t.meat_withdrawal_days} d)"
-        sup = " / ".join(x for x in (t.supplier, t.evidence_of_acquisition) if x) or "TO COMPLETE"
+        sup_name = (t.supplier or "").split(",")[0]
+        sup = " / ".join(x for x in (sup_name, t.evidence_of_acquisition) if x) or "TO COMPLETE"
         rows.append([_local(t.administered_at), _label(animals.get(t.animal_id)),
                      f"{t.product_name} ({t.licence or '-'})", f"{t.quantity_ml:g} ml",
                      f"{t.course_days} d", t.administered_by or "-", t.prescribing_vet or "-", meat, milk, sup,
