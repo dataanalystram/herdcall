@@ -16,8 +16,9 @@ dialogue code as the phone line. Type in the box, or press the microphone button
    - Nothing is in the register yet.
 3. Say `yes`, or open **Keypad** and press **1**. "Saved." The row inks into the register on the right within a second.
 4. Try the hard cases:
-   - `Gave the brown one a shot of Engemycin` → it asks which cow (it won't take "one" as a cow number), then
-     asks injection or spray, because the withdrawal periods differ.
+   - `Gave the brown one a shot of Engemycin` → it asks which cow (it won't take "one" as a cow number); then
+     `Forty-one`, `Ten mils` → the Engemycin **injection** read-back ("a shot" means the injection, whose withdrawal
+     differs from the spray). A bare `Forty-one got ten mils of Engemycin` gets "the injection or the spray?"
    - `Is forty-seven clear to sell?` or `What's on withdrawal?` → answers from the register.
    - `Change the last one to twenty mils` after saving → read-back, `yes` → "Saved as revision two"; revision 1
      stays in the history.
