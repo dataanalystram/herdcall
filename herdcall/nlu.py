@@ -189,7 +189,8 @@ class RuleBrain:
 
         intents: list[Intent] = []
         is_calving = _has(r"\b(calved|calving|had (a|her|the) calf|dropped (a|her) calf|gave birth)\b", t)
-        is_treat = med is not None or _has(r"\b(gave (her|him|it)|injected|jabbed|dosed|treated|tubed|poured|shot of)\b", t)
+        is_treat = med is not None or _has(r"\b(gave (her|him|it)|injected|jabbed|dosed|treated|tubed|poured|shot of)\b", t) \
+            or (quantity is not None and _has(r"\b(got|gave|given|give|had)\b", t))
         correction_cue = _has(r"^\s*(no|sorry|actually|it was|not)\b|\bnot an? \w+|\bit was an?\b", t)
 
         if is_calving:
