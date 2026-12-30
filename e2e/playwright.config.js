@@ -12,8 +12,8 @@ export default defineConfig({
   reporter: [['list']],
   use: {
     baseURL: process.env.BASE_URL || 'https://herdcall.onrender.com',
-    timezoneId: 'America/Los_Angeles', // a judge abroad: the page must still show farm (Dublin) time
-    launchOptions: chrome ? { executablePath: chrome, args: ['--no-sandbox', '--disable-dev-shm-usage'] } : {},
+    timezoneId: 'Europe/Dublin', // farm time; tz.spec.js checks a judge abroad (America/Los_Angeles) separately
+    launchOptions: chrome ? { executablePath: chrome, args: ['--no-sandbox', '--disable-dev-shm-usage', '--no-proxy-server'] } : {},
     screenshot: 'only-on-failure',
   },
   projects: [

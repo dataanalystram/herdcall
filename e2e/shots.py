@@ -17,15 +17,15 @@ CHROME = os.environ.get("CHROME", "/usr/bin/chromium")
 def run():
     with sync_playwright() as p:
         b = p.chromium.launch(executable_path=CHROME if os.path.exists(CHROME) else None,
-                              args=["--no-sandbox", "--disable-dev-shm-usage"])
+                              args=["--no-sandbox", "--disable-dev-shm-usage", "--no-proxy-server"])
         for name, vp, mobile in (("desktop", {"width": 1440, "height": 900}, False),
                                  ("mobile", {"width": 390, "height": 844}, True)):
-            ctx = b.new_context(viewport=vp, is_mobile=mobile, device_scale_factor=1, timezone_id="America/New_York")
+            ctx = b.new_context(viewport=vp, is_mobile=mobile, device_scale_factor=1, timezone_id="Europe/Dublin")
             pg = ctx.new_page()
-            pg.goto(BASE + "/", wait_until="networkidle")
+            pg.goto(BASE + "/", wait_until="load")
             pg.wait_for_timeout(1500)
             pg.screenshot(path=f"{OUT}/landing-{name}.png", full_page=True)
-            pg.goto(BASE + "/app", wait_until="networkidle")
+            pg.goto(BASE + "/app", wait_until="load")
             pg.wait_for_timeout(1200)
             pg.screenshot(path=f"{OUT}/dashboard-{name}.png", full_page=True)
             if name == "desktop":
