@@ -81,8 +81,8 @@ Supporting decisions:
   neutral grey, not red.
 - **Mobile register:** a table from `md` up and cards below, with no horizontal page overflow (`minmax` grid).
 
-Contrast added in this round (WCAG 2.x formula): ink #1E2620 on tag #F2C230 ≈ 10:1; ink on ledger #FBF8EF ≈ 15:1;
-rust #9C3B22 on ledger ≈ 7:1. These are approximate (computed by hand). axe on the deployed site reports 0
+Contrast added in this round (WCAG 2.x formula): ink #1E2620 on tag #F2C230 9.3:1; ink on ledger #FBF8EF 14.6:1;
+rust #9C3B22 on ledger 6.5:1 (computed with the WCAG relative-luminance formula). axe on the deployed site reports 0
 serious or critical issues (e2e/a11y.spec.js), and Lighthouse accessibility scores 97–100.
 
 References used in this round: Wikimedia Commons (photo, licence above); the remedy-register field list from DAFM
