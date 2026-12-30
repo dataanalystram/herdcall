@@ -1,0 +1,14 @@
+{
+  "name": "herdcall-e2e",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "playwright test",
+    "lighthouse": "node lighthouse.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "axe-core": "4.14.1",
+    "lighthouse": "13.9.1"
+  }
+}
