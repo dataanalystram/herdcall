@@ -1,0 +1,43 @@
+@import "tailwindcss";
+
+@font-face { font-family: "Switzer"; src: url("/fonts/switzer-400.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Switzer"; src: url("/fonts/switzer-500.woff2") format("woff2"); font-weight: 500; font-display: swap; }
+@font-face { font-family: "Switzer"; src: url("/fonts/switzer-600.woff2") format("woff2"); font-weight: 600; font-display: swap; }
+@font-face { font-family: "Zodiak"; src: url("/fonts/zodiak-700.woff2") format("woff2"); font-weight: 700; font-display: swap; }
+
+/* Tokens: docs/DESIGN.md (contrast ratios computed there) */
+@theme {
+  --color-paper: #F3EFE4;
+  --color-paper-2: #E9E3D3;
+  --color-ink: #1E2620;
+  --color-ink-2: #4A5448;
+  --color-grass: #2F5D34;
+  --color-grass-2: #244A29;
+  --color-hay: #8A5A12;
+  --color-rust: #9C3B22;
+  --color-line: #CFC6B0;
+  --color-night: #151A16;
+  --color-night-2: #222A24;
+  --color-moss: #A9C9A4;
+  --font-sans: "Switzer", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Zodiak", Georgia, "Times New Roman", serif;
+  --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --radius-paper: 6px;
+}
+
+html { background: var(--color-paper); color: var(--color-ink); }
+body { font-family: var(--font-sans); font-size: 16px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
+.tnum { font-variant-numeric: tabular-nums; }
+.ruled { background-image: linear-gradient(to bottom, transparent calc(100% - 1px), var(--color-line) calc(100% - 1px)); background-size: 100% 2.25rem; }
+:focus-visible { outline: 2px solid var(--color-grass); outline-offset: 2px; border-radius: 4px; }
+.on-night :focus-visible, .on-night:focus-visible { outline-color: var(--color-moss); }
+.skip { position: absolute; left: -999px; top: 8px; background: var(--color-ink); color: var(--color-paper); padding: 8px 12px; border-radius: 6px; z-index: 50; }
+.skip:focus { left: 8px; }
+.ink-in { clip-path: inset(0 0 0 0); }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}
+@media print {
+  .no-print { display: none !important; }
+  body { background: white; }
+}
