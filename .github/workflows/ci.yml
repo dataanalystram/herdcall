@@ -18,7 +18,9 @@ jobs:
       - run: ruff check .
       - run: pytest -q
       - run: bandit -q -r herdcall -lll
-      - run: pip-audit -r requirements.txt
+      # GHSA-rr9w-vmjp-9cg9 (Pillow ImageMath; no fixed release as of 30 Dec 2026). HerdCall never calls
+      # ImageMath or opens an image; Pillow is only a hard dependency of fpdf2. See docs/SECURITY.md.
+      - run: pip-audit -r requirements.txt --ignore-vuln GHSA-rr9w-vmjp-9cg9
   web:
     runs-on: ubuntu-latest
     defaults:
