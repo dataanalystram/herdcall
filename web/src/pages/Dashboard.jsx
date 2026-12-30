@@ -382,7 +382,7 @@ export default function Dashboard() {
               <FileText size={18} aria-hidden /> Inspection pack (PDF)
             </a>
             <button type="button" onClick={reset} className="flex min-h-11 items-center gap-2 rounded-[8px] border border-ink/25 px-4 hover:bg-paper-2">
-              <RotateCcw size={17} aria-hidden /> Reset demo
+              <RotateCcw size={17} aria-hidden /> Reset my demo herd
             </button>
           </div>
         </div>
@@ -391,7 +391,7 @@ export default function Dashboard() {
       <main id="main" className="mx-auto grid max-w-7xl gap-5 px-5 py-6 lg:grid-cols-[400px_1fr]">
         <div className="lg:sticky lg:top-4 lg:self-start">
           <Phone compact />
-          <p className="mt-3 text-center text-xs text-ink-2">This phone and the real Twilio number reach the same dialogue code.</p>
+          <p className="mt-3 text-center text-xs text-ink-2">This phone and the real Twilio number reach the same dialogue code. This herd is your own copy: other visitors can't see or reset it.</p>
           <div className="mt-4"><CallMe /></div>
         </div>
         <div className="min-w-0 space-y-5">
