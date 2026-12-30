@@ -68,12 +68,50 @@ def _xml_text(s: str) -> str:
     return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
-def handoff_twiml(number: str, say: str = "") -> str:
+XML_HEAD = '<?xml version="1.0" encoding="UTF-8"?>'
+
+
+def say(text: str) -> str:
+    from .speech import for_tts
+
+    return f"<Say>{_xml_text(for_tts(text))}</Say>"
+
+
+def handoff_twiml(number: str, whisper_url: str, status_url: str, caller_says: str = "") -> str:
+    """Bridge the farmer to the vet. The vet first hears a whisper (``<Number url>``)
+    and must press 1 to accept; otherwise ``status_url`` tells the farmer."""
     if not number:
-        return ('<?xml version="1.0" encoding="UTF-8"?><Response><Say>Sorry, there is no number on file. '
-                "Goodbye.</Say><Hangup/></Response>")
-    s = f"<Say>{_xml_text(say)}</Say>" if say else ""
-    return f'<?xml version="1.0" encoding="UTF-8"?><Response>{s}<Dial>{_xml_text(number)}</Dial></Response>'
+        return (XML_HEAD + "<Response>" + say("Sorry, there's no vet number on file. "
+                "I've kept everything you confirmed. Goodbye.") + "<Hangup/></Response>")
+    pre = say(caller_says) if caller_says else ""
+    return (XML_HEAD + f"<Response>{pre}<Dial {_attrs({'action': status_url, 'timeout': '20', 'answerOnBridge': 'true'})}>"
+            f"<Number {_attrs({'url': whisper_url})}>{_xml_text(number)}</Number></Dial></Response>")
+
+
+def whisper_twiml(summary: str, answer_url: str) -> str:
+    """Played to the vet only, before the bridge."""
+    return (XML_HEAD + f"<Response><Gather {_attrs({'numDigits': '1', 'action': answer_url, 'timeout': '8'})}>"
+            + say(f"{summary} Press 1 to take the call.") + "</Gather>"
+            + say("No answer, so I'll text you the summary.") + "<Hangup/></Response>")
+
+
+def whisper_answer_twiml(digit: str) -> str:
+    """Empty response bridges the calls; anything else drops the vet leg."""
+    if digit == "1":
+        return XML_HEAD + "<Response/>"
+    return XML_HEAD + "<Response>" + say("Okay, I'll text you the summary instead.") + "<Hangup/></Response>"
+
+
+def dial_status_twiml(dial_status: str) -> str:
+    """After the vet leg ends: tell the farmer if the vet never took the call."""
+    if dial_status == "completed":
+        return XML_HEAD + "<Response><Hangup/></Response>"
+    return (XML_HEAD + "<Response>" + say("The vet didn't take the call. I've texted them what you logged, "
+            "and everything you confirmed is saved. Goodbye.") + "<Hangup/></Response>")
+
+
+def hangup_twiml() -> str:
+    return XML_HEAD + "<Response><Hangup/></Response>"
 
 
 def compute_signature(url: str, params: dict[str, str], auth_token: str) -> str:

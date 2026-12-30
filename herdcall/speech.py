@@ -20,7 +20,7 @@ _RULES: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"\bAIM\b"), "aim"),
     (re.compile(r"\bSMS\b"), "text"),
 ]
-_DIGITS = re.compile(r"(?<![\w.])(\d{1,3})(?![\w.:])")
+_DIGITS = re.compile(r"(?<![\w.])(\d{1,3})(?!\.\d|[\w:,]\d|\w)")
 _WORDS_PER_SECOND = 2.6  # typical conversational TTS rate
 
 
