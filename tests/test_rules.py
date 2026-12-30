@@ -4,7 +4,15 @@ from datetime import date, datetime, time, timedelta
 import pytest
 
 from herdcall.rules import (
-    DATA, TZ, calf_deadlines, compute_withdrawal, find_medicine, medicines, milkings_after, say_date, say_milking,
+    DATA,
+    TZ,
+    calf_deadlines,
+    compute_withdrawal,
+    find_medicine,
+    medicines,
+    milkings_after,
+    say_date,
+    say_milking,
 )
 
 
