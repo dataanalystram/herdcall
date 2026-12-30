@@ -16,6 +16,8 @@ Twilio Voice AI Hackathon 2027 · Track 1 (voice-first agent / phone hotline) ·
 
 ![Landing page](docs/screens/landing-desktop.png)
 
+![Live dashboard after the 15-second call](docs/screens/dashboard-desktop.png)
+
 ## The 15-second call
 
 > **Farmer:** Fifty-two got twenty mils of Pen and Strep, no, thirty.
@@ -125,8 +127,9 @@ cd e2e && npm i && BASE_URL=https://herdcall.onrender.com npx playwright test   
 
 CI (GitHub Actions) runs backend, web, a Docker build that serves `/healthz` and the PDF, and gitleaks on every push.
 Measured on the deployed site on 30 Dec 2026: Playwright e2e (aha call, keypad confirm, 7 am brief, live dashboard,
-Los Angeles timezone) and axe WCAG 2.2 AA with 0 serious/critical issues; Lighthouse desktop 95–96 / 100 / 100 / 100
-and mobile 91 / 97 / 100 / 100 (performance / accessibility / best practices / SEO).
+Los Angeles timezone), 11/11 passing; axe WCAG 2.2 AA with 0 violations on `/` and `/app` (desktop and mobile);
+Lighthouse desktop 100 / 100 / 100 / 100 and mobile 99 / 100 / 100 / 100 (performance / accessibility / best
+practices / SEO), CLS 0. Scores vary a few points between runs.
 
 ## Status and honest limitations
 
