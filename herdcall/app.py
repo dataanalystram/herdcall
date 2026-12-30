@@ -8,6 +8,7 @@ falls back to deterministic rules, SMS and outbound calls are dry runs.
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import logging
 import os
@@ -95,6 +96,8 @@ def create_app(database_url: str | None = None, brain: Any = None, sim_brain: An
     reset_limiter = RateLimiter(6, 3600)
     call_me_ip = RateLimiter(int(os.environ.get("CALL_ME_PER_HOUR", "3")), 3600)
     call_me_all = RateLimiter(int(os.environ.get("CALL_ME_PER_DAY", "25")), 86400)
+    call_me_number = RateLimiter(int(os.environ.get("CALL_ME_PER_NUMBER_DAY", "3")), 86400)
+    judge_passcode = os.environ.get("JUDGE_PASSCODE", "")
     handoffs: dict[str, dict[str, Any]] = {}
     max_sim = int(os.environ.get("SIM_MAX_CONCURRENT", "20"))
     live_sims: set[int] = set()
@@ -235,7 +238,9 @@ def create_app(database_url: str | None = None, brain: Any = None, sim_brain: An
             "fallback": "rules",
             "twilio_signature_validation": validate,
             "twilio_live": twilio_live(),
-            "call_me": twilio_live(),
+            "call_me": twilio_live() and bool(judge_passcode),
+            "call_me_passcode_required": True,
+            "call_me_countries": ["IE +353", "UK +44", "US/Canada +1"],
             "phone_number": os.environ.get("PUBLIC_PHONE_NUMBER", ""),
             "sms": "live" if sms.live else "dry_run",
             "medicines": len(medicines()),
@@ -521,13 +526,26 @@ def create_app(database_url: str | None = None, brain: Any = None, sim_brain: An
         mode = "brief" if body.get("mode") == "brief" else "log"
         if not E164.match(phone):
             raise HTTPException(422, "give the number in international format, like +353 87 123 4567")
+        why = callable_number(phone)
+        if why:
+            raise HTTPException(422, why)
         if not twilio_live():
             return JSONResponse({"placed": False, "live": False,
                                  "message": "The phone line is not live on this deployment yet. Use the in-browser "
                                             "call instead; it runs the same dialogue code."}, status_code=503)
+        if not judge_passcode:  # toll-fraud guard: a live line never rings strangers without the judges' code
+            return JSONResponse({"placed": False, "live": True,
+                                 "message": "Call-me is switched off: no judge passcode is configured."},
+                                status_code=503)
+        given = str(body.get("passcode", ""))[:64]
+        if not secrets.compare_digest(given.encode(), judge_passcode.encode()):
+            raise HTTPException(403, "wrong passcode; it is in the submission's testing instructions")
         ip = _client_ip(dict(request.headers), request.client.host if request.client else "?")
+        number_key = hashlib.sha256(phone.encode()).hexdigest()[:16]  # never keep the number itself
         if not call_me_ip.allow(ip) or not call_me_all.allow("all"):
             raise HTTPException(429, "too many call requests; try again later")
+        if not call_me_number.allow(number_key):
+            raise HTTPException(429, "that number has had today's calls; try again tomorrow")
         base = public_base(request)
         ws = base.replace("https://", "wss://").replace("http://", "ws://") + "/ws"
         hid = herd_id(request)
@@ -643,7 +661,29 @@ def create_app(database_url: str | None = None, brain: Any = None, sim_brain: An
 
 
 E164 = re.compile(r"^\+[1-9]\d{7,14}$")
+# Call-me rings only Ireland, the UK and the US/Canada, never premium or Caribbean NANP numbers (toll fraud:
+# Twilio's hackathon resources warn about exactly this). Twilio Geo Permissions should match (docs/DEPLOY.md).
+ALLOWED_PREFIXES = ("+353", "+44", "+1")
+BLOCKED_PREFIXES = (
+    "+3531", "+44871", "+44872", "+44873", "+4484", "+4487", "+449", "+4470", "+4476",  # IE/UK premium, pagers
+    "+1900", "+1976",  # US premium
+)
+NANP_NOT_US_CA = {  # +1 area codes that are other countries (Caribbean, Pacific)
+    "242", "246", "264", "268", "284", "340", "345", "441", "473", "649", "658", "664", "670", "671", "684",
+    "721", "758", "767", "784", "787", "809", "829", "849", "868", "869", "876", "939",
+}
 COOKIE = "hc_demo"
+
+
+def callable_number(phone: str) -> str:
+    """Empty string if call-me may ring ``phone`` (E.164), else why not."""
+    if not phone.startswith(ALLOWED_PREFIXES):
+        return "call-me rings Irish (+353), UK (+44) and US/Canadian (+1) numbers only"
+    if phone.startswith(BLOCKED_PREFIXES) or (phone.startswith("+1") and phone[2:5] in NANP_NOT_US_CA):
+        return "that kind of number can't be rung from the demo"
+    if phone.startswith("+1") and len(phone) != 12:
+        return "a US/Canadian number has 10 digits after +1"
+    return ""
 
 
 def _iso(dt: datetime | None) -> str | None:
