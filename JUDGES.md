@@ -22,9 +22,13 @@ dialogue code as the phone line. Type in the box, or press the microphone button
    - `Is forty-seven clear to sell?` or `What's on withdrawal?` → answers from the register.
    - `Change the last one to twenty mils` after saving → read-back, `yes` → "Saved as revision two"; revision 1
      stays in the history.
-   - `Forty-four got ten mils of Zorbaflex` (not a real product) → it won't guess a withdrawal; say `save it` and the
-     register says "check label".
-   - Stay silent → about 6 seconds after HerdCall stops talking: "Still there? Take your time.", then the keypad
+   - `Forty-four got ten mils of Zorbaflex` (not a real product) → it won't guess a withdrawal; say `save it`, it
+     reads it back as "check label", say `yes`. The register and the withdrawal calendar show "check label" (no
+     invented date), and the dashboard keeps working after a reload.
+   - `Put a tube of Cobactan into forty-eight, sorry, forty-nine` → "Forty-nine, one tube of Cobactan…" (tubes are
+     counted, never mils); then `no it was fifty` → the cow changes to fifty, the dose stays one tube.
+   - `How long is Ketofen?` → the label withdrawal straight from the table, no animal needed.
+   - Stay silent → roughly 6 to 11 seconds after HerdCall stops talking (it estimates when its own speech ends): "Still there? Take your time.", then the keypad
      offer, then a polite goodbye (nothing unconfirmed is saved). The timer counts from the estimated end of its own
      speech, so after a long read-back it waits longer.
    - `Put me on to the vet` → the hand-off (on the phone line Twilio dials the vet with a whisper summary).

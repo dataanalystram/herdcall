@@ -619,8 +619,8 @@ class Dialogue:
             self.pending = ["product"]
             self.state = "collect"
             out.append(f"I don't have {spoken} on my label list, so I can't work out its withdrawal and I won't "
-                       "guess. Say save it, and I'll log it as other with the withdrawal left for you to fill in "
-                       "from the box. Or say vet, and I'll put you through. Or tell me the product again.")
+                       "guess. Say save it, and I'll read it back as check label, with the withdrawal for you to fill "
+                       "in from the box. Or say vet, and I'll put you through. Or tell me the product again.")
             return out
         if isinstance(prod, str) and (prod in medicines() or prod.startswith(OTHER_PREFIX)):
             self.product_options = ()
