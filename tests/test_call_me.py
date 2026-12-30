@@ -15,7 +15,7 @@ def client():
 @pytest.fixture
 def live(monkeypatch):
     for k, v in {"TWILIO_LIVE": "1", "TWILIO_ACCOUNT_SID": "AC" + "1" * 32, "TWILIO_AUTH_TOKEN": "t" * 32,
-                 "TWILIO_FROM_NUMBER": "+15550100", "VALIDATE_TWILIO": "0", "CALL_ME_PER_HOUR": "2",
+                 "TWILIO_FROM_NUMBER": "+15550100", "VALIDATE_TWILIO": "1", "CALL_ME_PER_HOUR": "2",
                  "JUDGE_PASSCODE": "moo-2027"}.items():
         monkeypatch.setenv(k, v)
     placed = []

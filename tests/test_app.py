@@ -45,6 +45,7 @@ def test_voice_twiml(client):
 
 def test_signature_enforced_when_token_set(monkeypatch):
     monkeypatch.setenv("TWILIO_AUTH_TOKEN", "test-token-123")
+    monkeypatch.setenv("VALIDATE_TWILIO", "1")
     app = create_app("sqlite://", start_scheduler=False)
     with TestClient(app) as c:
         assert c.post("/voice", data={"From": "+1", "CallSid": "CA1"}).status_code == 403

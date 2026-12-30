@@ -4,6 +4,7 @@ os.environ["HERDCALL_NO_APP"] = "1"
 os.environ.setdefault("SCHEDULER", "0")
 os.environ.setdefault("BRAIN", "rules")
 os.environ.pop("TWILIO_AUTH_TOKEN", None)
+os.environ.setdefault("VALIDATE_TWILIO", "0")  # unsigned webhooks in tests; signature tests set it to 1
 os.environ.pop("GROQ_API_KEY", None)
 os.environ.pop("GEMINI_API_KEY", None)
 

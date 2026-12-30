@@ -130,14 +130,28 @@ def compute_signature(url: str, params: dict[str, str], auth_token: str) -> str:
     return base64.b64encode(mac).decode()
 
 
+def signature_urls(url: str) -> list[str]:
+    """The URL forms Twilio may have signed: as configured, with/without a trailing slash on the path, and
+    without a default :443 port that a proxy may add. Twilio signs the URL exactly as written in the TwiML or
+    console (wss:// for Conversation Relay), and a trailing slash difference is the classic mismatch."""
+    base, sep, query = url.partition("?")
+    forms = [base, base[:-1] if base.endswith("/") else base + "/"]
+    forms += [f.replace(":443/", "/", 1) for f in forms if ":443/" in f]
+    out: list[str] = []
+    for f in forms:
+        u = f + sep + query
+        if u not in out:
+            out.append(u)
+    return out
+
+
 def valid_signature(url: str, params: dict[str, str], signature: str, auth_token: str) -> bool:
     if not signature or not auth_token:
         return False
-    if hmac.compare_digest(compute_signature(url, params, auth_token), signature):
-        return True
-    if ":443/" in url:  # behind a proxy the rebuilt URL may carry the default port
-        return hmac.compare_digest(compute_signature(url.replace(":443/", "/", 1), params, auth_token), signature)
-    return False
+    ok = False
+    for candidate in signature_urls(url):  # check every form (constant-time each; the forms are public)
+        ok |= hmac.compare_digest(compute_signature(candidate, params, auth_token), signature)
+    return ok
 
 
 async def place_call(to: str, twiml: str, account_sid: str, auth_token: str, from_number: str) -> str | None:

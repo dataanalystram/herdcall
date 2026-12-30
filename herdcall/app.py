@@ -91,7 +91,10 @@ def create_app(database_url: str | None = None, brain: Any = None, sim_brain: An
     simulator_brain = sim_brain or (phone_brain if os.environ.get("SIM_BRAIN", "same") == "same" else RuleBrain())
     sms = SmsSender()
     auth_token = os.environ.get("TWILIO_AUTH_TOKEN", "")
-    validate = os.environ.get("VALIDATE_TWILIO", "1") == "1" and bool(auth_token)
+    # Twilio webhooks and the /ws socket are signed. Without an auth token they are refused, never left open;
+    # VALIDATE_TWILIO=0 is for local development only and also switches live calling off.
+    dev_unsigned = os.environ.get("VALIDATE_TWILIO", "1") == "0"
+    validate = not dev_unsigned
     sim_limiter = RateLimiter(int(os.environ.get("SIM_SESSIONS_PER_HOUR", "30")), 3600)
     reset_limiter = RateLimiter(6, 3600)
     call_me_ip = RateLimiter(int(os.environ.get("CALL_ME_PER_HOUR", "3")), 3600)
@@ -118,7 +121,7 @@ def create_app(database_url: str | None = None, brain: Any = None, sim_brain: An
         tasks = []
         if start_scheduler:
             host = os.environ.get("PUBLIC_HOST", "")
-            placer = live_placer(host) if os.environ.get("TWILIO_LIVE") == "1" and host else dry_run_placer
+            placer = live_placer(host) if twilio_live() and host else dry_run_placer
             tasks.append(asyncio.create_task(scheduler_loop(Session, placer, bus)))
         yield
         for t in tasks:
@@ -207,6 +210,8 @@ def create_app(database_url: str | None = None, brain: Any = None, sim_brain: An
         form = await request.form()
         params = {k: str(v) for k, v in form.items()}
         if validate:
+            if not auth_token:
+                raise HTTPException(503, "phone line not configured (no Twilio auth token)")
             url = public_base(request) + request.url.path + (f"?{request.url.query}" if request.url.query else "")
             if not valid_signature(url, params, request.headers.get("x-twilio-signature", ""), auth_token):
                 raise HTTPException(403, "bad signature")
@@ -342,7 +347,8 @@ def create_app(database_url: str | None = None, brain: Any = None, sim_brain: An
     async def ws_phone(websocket: WebSocket):
         if validate:
             url = public_base_ws(websocket)
-            if not valid_signature(url, {}, websocket.headers.get("x-twilio-signature", ""), auth_token):
+            if not auth_token or not valid_signature(url, {}, websocket.headers.get("x-twilio-signature", ""),
+                                                     auth_token):
                 await websocket.close(code=1008)
                 return
         await websocket.accept()
@@ -350,7 +356,8 @@ def create_app(database_url: str | None = None, brain: Any = None, sim_brain: An
 
     def public_base_ws(websocket: WebSocket) -> str:
         host = os.environ.get("PUBLIC_HOST") or websocket.headers.get("host", "localhost")
-        return f"wss://{host}{websocket.url.path}"
+        query = websocket.url.query
+        return f"wss://{host}{websocket.url.path}" + (f"?{query}" if query else "")
 
     @app.websocket("/ws/sim")
     async def ws_sim(websocket: WebSocket):
@@ -509,7 +516,7 @@ def create_app(database_url: str | None = None, brain: Any = None, sim_brain: An
                     "now": now.isoformat()}
 
     def twilio_live() -> bool:
-        return os.environ.get("TWILIO_LIVE") == "1" and all(
+        return not dev_unsigned and os.environ.get("TWILIO_LIVE") == "1" and all(
             os.environ.get(k) for k in ("TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_FROM_NUMBER"))
 
     @app.post("/api/call-me")
