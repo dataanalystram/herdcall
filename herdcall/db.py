@@ -68,6 +68,9 @@ class Herd(Base):
     supplier: Mapped[str] = mapped_column(String(160), default="")  # usual medicine supplier (Art 108(2)(d))
     brief_hour: Mapped[int] = mapped_column(Integer, default=7)
     demo: Mapped[bool] = mapped_column(Boolean, default=True)
+    # per-visitor demo herds: the browser's cookie key (None = the phone line's own herd)
+    session_key: Mapped[str | None] = mapped_column(String(48), nullable=True, index=True, unique=True)
+    last_seen: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
     animals: Mapped[list[Animal]] = relationship(back_populates="herd", cascade="all, delete-orphan")
 
 
@@ -217,7 +220,20 @@ def make_engine(url: str | None = None):
             cur.execute("PRAGMA foreign_keys=ON")
             cur.close()
     Base.metadata.create_all(engine)
+    _add_missing_columns(engine)
     return engine
+
+
+def _add_missing_columns(engine) -> None:
+    """Tiny forward-only migration for columns added after a database was created."""
+    from sqlalchemy import inspect, text
+
+    have = {c["name"] for c in inspect(engine).get_columns("herds")}
+    with engine.begin() as conn:
+        if "session_key" not in have:
+            conn.execute(text("ALTER TABLE herds ADD COLUMN session_key VARCHAR(48)"))
+        if "last_seen" not in have:
+            conn.execute(text("ALTER TABLE herds ADD COLUMN last_seen TIMESTAMP"))
 
 
 def make_sessionmaker(engine):

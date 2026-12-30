@@ -8,6 +8,14 @@ from herdcall.app import create_app
 from herdcall.db import ScheduledCall
 
 
+def herd_of(client):
+    from sqlalchemy import select
+
+    from herdcall.db import Herd
+    with client.app.state.Session() as s:
+        return s.scalars(select(Herd.id).where(Herd.session_key == client.cookies["hc_demo"])).one()
+
+
 @pytest.fixture
 def client():
     with TestClient(create_app("sqlite://", start_scheduler=False)) as c:
@@ -31,10 +39,12 @@ async def test_draft_summary_other_product(dialogue, bus):
 
 def test_brief_panel_shows_snooze_not_pending_as_last(client):
     S = client.app.state.Session
+    client.get("/api/session")
+    hid = herd_of(client)
     now = datetime.now(timezone.utc)
     with S() as s:
-        s.add(ScheduledCall(herd_id=1, run_at=now - timedelta(minutes=5), kind="brief", status="placed"))
-        s.add(ScheduledCall(herd_id=1, run_at=now + timedelta(hours=1), kind="brief"))
+        s.add(ScheduledCall(herd_id=hid, run_at=now - timedelta(minutes=5), kind="brief", status="placed"))
+        s.add(ScheduledCall(herd_id=hid, run_at=now + timedelta(hours=1), kind="brief"))
         s.commit()
     b = client.get("/api/brief").json()
     assert b["last"]["status"] == "placed"

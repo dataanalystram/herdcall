@@ -6,11 +6,12 @@ Everything here is invented and marked demo. No real herd's AIM data is used.
 from __future__ import annotations
 
 import random
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 
+from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
-from .db import Animal, Base, Event, Herd, Treatment
+from .db import Animal, Base, Call, Event, Herd, ScheduledCall, Sms, Treatment, Turn
 from .rules import TZ, compute_withdrawal, medicines
 
 HERD_NO = "R1550017"  # invented
@@ -36,12 +37,35 @@ def reset_demo(s: Session, today: date | None = None) -> int:
     for table in reversed(Base.metadata.sorted_tables):
         s.execute(table.delete())
     s.commit()
+    return seed_herd(s, today)
+
+
+def delete_herd(s: Session, herd_id: int) -> None:
+    """Remove one herd and everything that hangs off it (its calls, turns, texts, records, animals)."""
+    call_ids = select(Call.id).where(Call.herd_id == herd_id)
+    s.execute(delete(Turn).where(Turn.call_id.in_(call_ids)))
+    s.execute(delete(Sms).where(Sms.herd_id == herd_id))
+    s.execute(delete(Sms).where(Sms.call_id.in_(call_ids)))
+    s.execute(delete(Treatment).where(Treatment.herd_id == herd_id))
+    s.execute(update(Event).where(Event.herd_id == herd_id).values(supersedes_id=None))
+    s.execute(delete(Event).where(Event.herd_id == herd_id))
+    s.execute(delete(ScheduledCall).where(ScheduledCall.herd_id == herd_id))
+    s.execute(delete(Call).where(Call.herd_id == herd_id))
+    s.execute(update(Animal).where(Animal.herd_id == herd_id).values(dam_id=None))
+    s.execute(delete(Animal).where(Animal.herd_id == herd_id))
+    s.execute(delete(Herd).where(Herd.id == herd_id))
+    s.commit()
+
+
+def seed_herd(s: Session, today: date | None = None, session_key: str | None = None) -> int:
+    """Add one demo herd (the phone line's, or a visitor's own copy) without touching other herds."""
     today = today or datetime.now(TZ).date()
     rnd = random.Random(52)
     herd = Herd(name="Ballyhoura View Farm (demo)", herd_no=HERD_NO, owner_name="Ram",
                 phone="+353000000000", county="Limerick", vet_name="Dr. Hayes", vet_phone="+353000000001",
                 supplier="Ballyhoura Vet Supplies (demo), Main St, Kilfinane, Co. Limerick",
-                brief_hour=7, demo=True)
+                brief_hour=7, demo=True, session_key=session_key,
+                last_seen=datetime.now(timezone.utc) if session_key else None)
     s.add(herd)
     s.flush()
     cows: dict[int, Animal] = {}

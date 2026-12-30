@@ -256,6 +256,8 @@ class RelaySession:
             return build_brief(s, herd, now) if herd else ""
 
     def _herd_for(self, from_number: str, params: dict[str, Any]) -> int:
+        if self.channel == "simulator" and self.default_herd_id:
+            return self.default_herd_id  # browser calls: the visitor's own herd, never a client-sent id
         with self.Session() as s:
             if from_number:
                 h = s.query(Herd).filter(Herd.phone == from_number).first()

@@ -96,7 +96,8 @@ async def run_due(Session: sessionmaker, now: datetime, placer: Placer, bus: Bus
                 row.status = "nothing_due"
                 continue
             try:
-                sid = await placer(herd, row.script)
+                # visitor demo herds are never rung: their phone number is a placeholder
+                sid = await placer(herd, row.script) if herd.session_key is None else None
                 row.status = "placed" if sid else "dry_run"
                 row.provider_sid = sid
             except Exception as exc:  # noqa: BLE001 - record and carry on with other herds

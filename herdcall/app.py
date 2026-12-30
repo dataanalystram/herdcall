@@ -16,7 +16,7 @@ import secrets
 import time
 from collections import defaultdict, deque
 from contextlib import asynccontextmanager
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
@@ -35,7 +35,7 @@ from .relay import RelaySession, SessionRegistry
 from .rules import TZ, calf_deadlines, medicines
 from .scheduler import build_brief, dry_run_placer, live_placer, next_brief_at
 from .scheduler import loop as scheduler_loop
-from .seed import reset_demo
+from .seed import delete_herd, reset_demo, seed_herd
 from .service import active_withdrawals, due_items
 from .sms import SmsSender
 from .twiml import (
@@ -100,6 +100,11 @@ def create_app(database_url: str | None = None, brain: Any = None, sim_brain: An
     live_sims: set[int] = set()
     if start_scheduler is None:
         start_scheduler = os.environ.get("SCHEDULER", "1") == "1"
+    per_visitor = os.environ.get("DEMO_PER_VISITOR", "1") == "1"
+    max_herds = int(os.environ.get("DEMO_MAX_HERDS", "150"))
+    idle_after = timedelta(hours=float(os.environ.get("DEMO_IDLE_HOURS", "24")))
+    seen_at: dict[int, float] = {}
+    call_herd: dict[int, int | None] = {}
 
     with Session() as s:
         if s.scalar(select(func.count(Herd.id))) == 0:
@@ -124,12 +129,71 @@ def create_app(database_url: str | None = None, brain: Any = None, sim_brain: An
     app.state.handoffs = handoffs
 
     # ------------------------------------------------------------------ helpers
-    def herd_id() -> int:
+    def base_herd_id() -> int:
+        """The phone line's own demo herd (not a visitor's copy)."""
         with Session() as s:
-            h = s.scalars(select(Herd).order_by(Herd.id)).first()
+            h = s.scalars(select(Herd).where(Herd.session_key.is_(None)).order_by(Herd.id)).first()
             if h is None:
-                raise HTTPException(503, "no herd")
+                return seed_herd(s)
             return h.id
+
+    def _evict(s: Any) -> None:
+        """Keep at most ``max_herds`` visitor herds: drop idle ones, then the least recently seen."""
+        now = datetime.now(timezone.utc)
+        rows = s.execute(select(Herd.id, Herd.last_seen).where(Herd.session_key.is_not(None))
+                         .order_by(Herd.last_seen)).all()
+        doomed = [hid for hid, seen in rows if seen is None or now - seen > idle_after]
+        keep = [r for r in rows if r[0] not in doomed]
+        while len(keep) >= max_herds:
+            hid, seen = keep.pop(0)
+            if seen and now - seen < timedelta(minutes=2):
+                raise HTTPException(503, "the demo is busy right now; try again in a few minutes")
+            doomed.append(hid)
+        for hid in doomed:
+            delete_herd(s, hid)
+            seen_at.pop(hid, None)
+
+    def visitor_herd(key: str | None) -> tuple[int, str | None]:
+        """(herd id, new cookie key or None). Each browser gets its own copy of the demo herd."""
+        if not per_visitor:
+            return base_herd_id(), None
+        with Session() as s:
+            if key and len(key) <= 48:
+                h = s.scalars(select(Herd).where(Herd.session_key == key)).first()
+                if h is not None:
+                    if time.monotonic() - seen_at.get(h.id, 0) > 60:
+                        h.last_seen = datetime.now(timezone.utc)
+                        s.commit()
+                        seen_at[h.id] = time.monotonic()
+                    return h.id, None
+            _evict(s)
+            new_key = secrets.token_urlsafe(24)
+            hid = seed_herd(s, session_key=new_key)
+            seen_at[hid] = time.monotonic()
+            return hid, new_key
+
+    def herd_id(request: Request) -> int:
+        if not hasattr(request.state, "herd_id"):
+            hid, new_key = visitor_herd(request.cookies.get(COOKIE))
+            request.state.herd_id = hid
+            request.state.new_key = new_key
+        return request.state.herd_id
+
+    def herd_of_msg(msg: dict[str, Any]) -> int | None:
+        if "herd_id" in msg:
+            return msg["herd_id"]
+        cid = msg.get("call_id")
+        if not isinstance(cid, int):
+            return None
+        if cid not in call_herd:
+            with Session() as s:
+                c = s.get(Call, cid)
+                call_herd[cid] = c.herd_id if c else None
+            if len(call_herd) > 5000:
+                call_herd.pop(next(iter(call_herd)))
+        return call_herd[cid]
+
+    app.state.herd_of_msg = herd_of_msg
 
     def public_base(request: Request) -> str:
         host = os.environ.get("PUBLIC_HOST") or request.headers.get("host", "localhost")
@@ -185,8 +249,8 @@ def create_app(database_url: str | None = None, brain: Any = None, sim_brain: An
         base = public_base(request)
         ws = base.replace("https://", "wss://").replace("http://", "ws://") + "/ws"
         with Session() as s:
-            h = s.scalars(select(Herd).where(Herd.phone == params.get("From", ""))).first() or \
-                s.scalars(select(Herd).order_by(Herd.id)).first()
+            h = s.scalars(select(Herd).where(Herd.phone == params.get("From", ""),
+                                             Herd.session_key.is_(None))).first() or s.get(Herd, base_herd_id())
             nums = [a.mgmt_no for a in h.animals if a.mgmt_no is not None] if h else []
             owner = h.owner_name if h else "there"
         greeting = (f"Hello {owner}, HerdCall here. I'm an AI and I'll write it down for you. "
@@ -209,7 +273,7 @@ def create_app(database_url: str | None = None, brain: Any = None, sim_brain: An
             handoffs[hid] = {**data, "created": time.time(), "call_sid": params.get("CallSid", "")}
             bus.publish("handoff", call_id=data.get("call_id"), stage="dialing", handoff_id=hid)
             with Session() as s:
-                herd = s.scalars(select(Herd).order_by(Herd.id)).first()
+                herd = s.get(Herd, base_herd_id())
                 number = herd.vet_phone if herd and data.get("to", "vet") == "vet" else ""
             await sms.send(number, data.get("summary", "")[:300]) if number else None
             return xml(handoff_twiml(number, f"{base}/whisper?h={hid}", f"{base}/dial-status?h={hid}"))
@@ -246,14 +310,15 @@ def create_app(database_url: str | None = None, brain: Any = None, sim_brain: An
         return xml(dial_status_twiml(status))
 
     # ------------------------------------------------------------------ websockets
-    async def run_socket(websocket: WebSocket, channel: str, brain_obj: Any, max_messages: int) -> None:
+    async def run_socket(websocket: WebSocket, channel: str, brain_obj: Any, max_messages: int,
+                         herd: int | None = None) -> None:
         async def send(msg: dict[str, Any]) -> None:
             await websocket.send_text(json.dumps(msg))
 
         sess = RelaySession(Session, brain_obj, send, bus, sms=sms, channel=channel,
                             registry=registry if channel == "phone" else None,
                             token_delay_s=0.04 if channel == "simulator" else 0.0,
-                            reconnect_grace_s=None if channel == "phone" else 0)
+                            reconnect_grace_s=None if channel == "phone" else 0, default_herd_id=herd)
         count = 0
         try:
             while True:
@@ -288,29 +353,35 @@ def create_app(database_url: str | None = None, brain: Any = None, sim_brain: An
         if len(live_sims) >= max_sim or not sim_limiter.allow(ip):
             await websocket.close(code=1013)
             return
+        try:  # the browser's own demo herd, from its cookie (never from the client's message)
+            hid, _ = visitor_herd(websocket.cookies.get(COOKIE))
+        except HTTPException:
+            await websocket.close(code=1013)
+            return
         await websocket.accept()
         key = id(websocket)
         live_sims.add(key)
         try:
-            await run_socket(websocket, "simulator", simulator_brain, 400)
+            await run_socket(websocket, "simulator", simulator_brain, 400, herd=hid)
         finally:
             live_sims.discard(key)
 
     # ------------------------------------------------------------------ dashboard API
     @app.get("/api/state")
-    def state():
-        hid = herd_id()
+    def state(request: Request):
+        hid = herd_id(request)
         now = datetime.now(TZ)
         with Session() as s:
             herd = s.get(Herd, hid)
             animals = s.scalars(select(Animal).where(Animal.herd_id == hid, Animal.status == "active")).all()
             events = s.scalars(select(Event).where(Event.herd_id == hid).order_by(Event.id.desc()).limit(60)).all()
-            calls = s.scalars(select(Call).order_by(Call.id.desc()).limit(12)).all()
+            calls = s.scalars(select(Call).where(Call.herd_id == hid).order_by(Call.id.desc()).limit(12)).all()
             withdrawals = active_withdrawals(s, hid, now)
             due = [d.as_dict() for d in due_items(s, hid, now, 14)]
             by_id = {a.id: a for a in s.scalars(select(Animal).where(Animal.herd_id == hid)).all()}
-            lat = [t.latency_ms for t in s.scalars(select(Turn).where(Turn.latency_ms.is_not(None))
-                                                    .order_by(Turn.id.desc()).limit(200)).all()]
+            lat = [t.latency_ms for t in s.scalars(select(Turn).where(
+                Turn.latency_ms.is_not(None), Turn.call_id.in_(select(Call.id).where(Call.herd_id == hid)))
+                .order_by(Turn.id.desc()).limit(200)).all()]
             lat_sorted = sorted(lat)
 
             def pct(p: float) -> float | None:
@@ -336,9 +407,9 @@ def create_app(database_url: str | None = None, brain: Any = None, sim_brain: An
             }
 
     @app.get("/api/register")
-    def register():
+    def register(request: Request):
         """Animal remedies register (EU 2019/6 Art 108 fields), newest first, including voided revisions."""
-        hid = herd_id()
+        hid = herd_id(request)
         with Session() as s:
             by_id = {a.id: a for a in s.scalars(select(Animal).where(Animal.herd_id == hid)).all()}
             rows = s.scalars(select(Treatment).where(Treatment.herd_id == hid).order_by(Treatment.id.desc())).all()
@@ -362,10 +433,11 @@ def create_app(database_url: str | None = None, brain: Any = None, sim_brain: An
             } for t in rows]
 
     @app.get("/api/calls/{call_id}")
-    def call_detail(call_id: int):
+    def call_detail(call_id: int, request: Request):
+        hid = herd_id(request)
         with Session() as s:
             c = s.get(Call, call_id)
-            if c is None:
+            if c is None or c.herd_id != hid:
                 raise HTTPException(404, "no such call")
             turns = s.scalars(select(Turn).where(Turn.call_id == call_id).order_by(Turn.id)).all()
             texts = s.scalars(select(Sms).where(Sms.call_id == call_id)).all()
@@ -396,9 +468,9 @@ def create_app(database_url: str | None = None, brain: Any = None, sim_brain: An
                          "register ≤7 days after tagging if sooner"}
 
     @app.get("/api/audit-pack.pdf")
-    def audit_pack():
+    def audit_pack(request: Request):
         """Inspection-ready PDF: remedies register, withdrawal calendar, calf timeliness, revisions, sources."""
-        hid = herd_id()
+        hid = herd_id(request)
         now = datetime.now(TZ)
         with Session() as s:
             pdf = build_audit_pack(s, hid, now)
@@ -407,9 +479,9 @@ def create_app(database_url: str | None = None, brain: Any = None, sim_brain: An
                         headers={"Content-Disposition": f'inline; filename="{name}"', "Cache-Control": "no-store"})
 
     @app.get("/api/brief")
-    def brief_preview():
+    def brief_preview(request: Request):
         """What the 7am call will say today, and when the next one rings (Europe/Dublin)."""
-        hid = herd_id()
+        hid = herd_id(request)
         now = datetime.now(TZ)
         with Session() as s:
             herd = s.get(Herd, hid)
@@ -458,7 +530,7 @@ def create_app(database_url: str | None = None, brain: Any = None, sim_brain: An
             raise HTTPException(429, "too many call requests; try again later")
         base = public_base(request)
         ws = base.replace("https://", "wss://").replace("http://", "ws://") + "/ws"
-        hid = herd_id()
+        hid = herd_id(request)
         with Session() as s:
             herd = s.get(Herd, hid)
             owner = herd.owner_name
@@ -478,7 +550,7 @@ def create_app(database_url: str | None = None, brain: Any = None, sim_brain: An
         except Exception as exc:  # noqa: BLE001
             log.warning("call-me failed: %s", type(exc).__name__)
             raise HTTPException(502, "Twilio did not accept the call; check the number can receive calls") from exc
-        bus.publish("call_me", mode=mode, to_tail=phone[-3:])
+        bus.publish("call_me", herd_id=hid, mode=mode, to_tail=phone[-3:])
         return {"placed": True, "live": True, "mode": mode, "sid_tail": (sid or "")[-6:]}
 
     @app.post("/api/demo/reset")
@@ -486,13 +558,35 @@ def create_app(database_url: str | None = None, brain: Any = None, sim_brain: An
         ip = _client_ip(dict(request.headers), request.client.host if request.client else "?")
         if not reset_limiter.allow(ip):
             raise HTTPException(429, "too many resets; try again later")
+        hid = herd_id(request)
         with Session() as s:
-            reset_demo(s)
-        bus.publish("reset")
-        return {"ok": True}
+            herd = s.get(Herd, hid)
+            key = herd.session_key if herd else None
+            if key is None:  # the phone line's herd (per-visitor demo off): rebuild it in place
+                delete_herd(s, hid)
+                new = seed_herd(s)
+            else:
+                delete_herd(s, hid)
+                new = seed_herd(s, session_key=key)
+        request.state.herd_id = new
+        bus.publish("reset", herd_id=hid)
+        bus.publish("reset", herd_id=new)
+        return {"ok": True, "herd": "yours" if key else "shared"}
+
+    @app.get("/api/session")
+    def session_info(request: Request):
+        """Who am I: this browser's own demo herd (created on first visit, reset only by its owner)."""
+        hid = herd_id(request)
+        with Session() as s:
+            h = s.get(Herd, hid)
+            visitors = s.scalar(select(func.count(Herd.id)).where(Herd.session_key.is_not(None))) or 0
+            return {"per_visitor": per_visitor and h.session_key is not None, "herd_name": h.name,
+                    "herd_no": h.herd_no, "idle_hours": idle_after.total_seconds() / 3600,
+                    "visitor_herds": visitors, "max_visitor_herds": max_herds}
 
     @app.get("/api/events")
     async def events(request: Request):
+        hid = herd_id(request)
         try:
             q = bus.subscribe()
         except RuntimeError as exc:
@@ -506,7 +600,8 @@ def create_app(database_url: str | None = None, brain: Any = None, sim_brain: An
                         break
                     try:
                         msg = await asyncio.wait_for(q.get(), timeout=15)
-                        yield bus.sse(msg)
+                        if herd_of_msg(msg) == hid:  # each visitor sees only their own herd's calls
+                            yield bus.sse(msg)
                     except asyncio.TimeoutError:
                         yield ": keep-alive\n\n"
             finally:
@@ -519,6 +614,11 @@ def create_app(database_url: str | None = None, brain: Any = None, sim_brain: An
     @app.middleware("http")
     async def headers(request: Request, call_next):
         resp = await call_next(request)
+        new_key = getattr(request.state, "new_key", None)
+        if new_key:
+            resp.set_cookie(COOKIE, new_key, max_age=int(idle_after.total_seconds()), httponly=True,
+                            samesite="lax", secure=request.url.scheme == "https"
+                            or request.headers.get("x-forwarded-proto") == "https", path="/")
         resp.headers.setdefault("X-Content-Type-Options", "nosniff")
         resp.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
         resp.headers.setdefault("X-Frame-Options", "DENY")
@@ -543,6 +643,7 @@ def create_app(database_url: str | None = None, brain: Any = None, sim_brain: An
 
 
 E164 = re.compile(r"^\+[1-9]\d{7,14}$")
+COOKIE = "hc_demo"
 
 
 def _iso(dt: datetime | None) -> str | None:

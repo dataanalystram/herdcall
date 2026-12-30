@@ -75,6 +75,7 @@ def test_audit_pack_pdf(client):
 
 
 def test_audit_pack_includes_new_record_and_revision(client):
+    client.get("/api/session")
     with client.websocket_connect("/ws/sim") as ws:
         ws.send_text(json.dumps(setup_msg()))
         for _ in range(40):

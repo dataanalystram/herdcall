@@ -93,6 +93,7 @@ def test_connect_action_reopens_relay_for_live_session(client):
 
 
 def test_simulator_socket_full_call_and_dashboard(client):
+    client.get("/api/session")  # the browser gets its own demo herd cookie first
     with client.websocket_connect("/ws/sim") as ws:
         ws.send_text(json.dumps(setup_msg("VXs", "SIM1")))
 
@@ -124,6 +125,7 @@ def test_simulator_socket_full_call_and_dashboard(client):
 
 
 def test_call_detail(client):
+    client.get("/api/session")
     with client.websocket_connect("/ws/sim") as ws:
         ws.send_text(json.dumps(setup_msg("VXd", "SIM2")))
         ws.receive_text()
