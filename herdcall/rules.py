@@ -199,5 +199,15 @@ def say_date(d: date, today: date | None = None) -> str:
 
 
 def say_milking(dt: datetime, today: date | None = None) -> str:
-    part = "morning" if dt.astimezone(TZ).hour < 12 else "evening"
-    return f"{say_date(dt.astimezone(TZ).date(), today)} {part}"
+    """'tomorrow morning', 'Friday evening', 'the 9th of January, morning'."""
+    local = dt.astimezone(TZ) if dt.tzinfo else dt.replace(tzinfo=TZ)
+    today = today or datetime.now(TZ).date()
+    part = "morning" if local.hour < 12 else "evening"
+    d = local.date()
+    if d == today:
+        return "this morning" if part == "morning" else "this evening"
+    if d == today + timedelta(days=1):
+        return f"tomorrow {part}"
+    if 0 < (d - today).days < 7:
+        return f"{WEEKDAYS[d.weekday()]} {part}"
+    return f"{say_date(d, today)}, {part}"

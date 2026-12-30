@@ -14,8 +14,8 @@ class Bus:
         self.history: deque[dict[str, Any]] = deque(maxlen=history)
         self.max_subscribers = max_subscribers
 
-    def publish(self, kind: str, **data: Any) -> None:
-        msg = {"type": kind, **data}
+    def publish(self, event_type: str, /, **data: Any) -> None:
+        msg = {**data, "type": event_type}
         self.history.append(msg)
         for q in list(self._subs):
             try:
