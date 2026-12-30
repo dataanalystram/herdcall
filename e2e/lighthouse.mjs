@@ -5,10 +5,10 @@ import { launch } from 'chrome-launcher'
 import { writeFileSync, mkdirSync } from 'node:fs'
 
 const url = (process.env.BASE_URL || 'https://herdcall.onrender.com') + '/'
-const chrome = await launch({ chromePath: process.env.CHROME, chromeFlags: ['--headless=new', '--no-sandbox', '--disable-dev-shm-usage'] })
+const chrome = await launch({ chromePath: process.env.CHROME, chromeFlags: ['--headless=new', '--no-sandbox', '--disable-dev-shm-usage', '--no-proxy-server'] })
 mkdirSync('lighthouse', { recursive: true })
 const out = {}
-for (const formFactor of ['desktop', 'mobile']) {
+for (const formFactor of (process.env.FORM ? [process.env.FORM] : ['desktop', 'mobile'])) {
   const config = formFactor === 'desktop'
     ? { extends: 'lighthouse:default', settings: { formFactor: 'desktop', screenEmulation: { mobile: false, width: 1350, height: 940, deviceScaleFactor: 1, disabled: false }, throttlingMethod: 'simulate', throttling: { rttMs: 40, throughputKbps: 10240, cpuSlowdownMultiplier: 1 } } }
     : { extends: 'lighthouse:default' }

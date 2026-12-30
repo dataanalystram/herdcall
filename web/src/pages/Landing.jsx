@@ -80,16 +80,17 @@ function CallCard() {
     const t = setInterval(() => setShown((n) => (n >= CALL.length + 2 ? 1 : n + 1)), 2200)
     return () => clearInterval(t)
   }, [])
-  const visible = CALL.slice(0, Math.min(shown, CALL.length))
   return (
     <figure className="on-night rounded-[14px] border border-white/10 bg-night/95 p-5 text-paper shadow-[0_24px_60px_-20px_rgb(0_0_0/0.6)]">
       <div className="flex items-center justify-between text-sm text-moss">
         <span className="flex items-center gap-2"><PhoneIncoming size={16} aria-hidden /> HerdCall · Conversation Relay</span>
         <span className="tnum" aria-hidden>0:14</span>
       </div>
-      <ol className="mt-4 min-h-[17rem] space-y-3 text-[15px] leading-relaxed" aria-label="Example call">
-        {visible.map((l, i) => (
-          <li key={i} className={l.who === 'farmer' ? 'text-paper' : 'text-moss'}>
+      {/* every line is always laid out (hidden ones are transparent), so the card never changes height: no layout shift */}
+      <ol className="mt-4 space-y-3 text-[15px] leading-relaxed" aria-label="Example call">
+        {CALL.map((l, i) => (
+          <li key={i} aria-hidden={i >= shown || undefined}
+            className={`transition-opacity duration-300 ${i < shown ? 'opacity-100' : 'opacity-0'} ${l.who === 'farmer' ? 'text-paper' : 'text-moss'}`}>
             <span className="mr-2 text-xs font-semibold uppercase tracking-wide text-paper/70">{l.who === 'farmer' ? 'Farmer' : 'HerdCall'}</span>
             {l.text}
           </li>
