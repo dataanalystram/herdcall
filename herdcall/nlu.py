@@ -359,6 +359,18 @@ def _course_days(t: str) -> int | None:
     return n if 1 <= n <= 14 else None
 
 
+GENERIC_PRODUCT_WORDS = NOT_PRODUCT_WORDS | {
+    "injectable", "injections", "jabs", "shots", "sprays", "tubes", "bolus", "boluses", "pour-on", "pour", "drench",
+    "tablet", "tablets", "dry", "long-acting", "drug", "drugs", "remedy", "antibiotics", "stuff", "some", "one",
+}
+
+
+def is_generic_product(text: str) -> bool:
+    """'Injection', 'the spray', 'a jab', 'antibiotic': a form or a kind, never a product name to log."""
+    words = re.findall(r"[a-z][a-z-]*", text.lower())
+    return all(w in GENERIC_PRODUCT_WORDS for w in words)
+
+
 def _unknown_product_words(t: str) -> str | None:
     """'gave 47 some Zactran' -> 'Zactran' (a product name HerdCall doesn't know)."""
     for m in UNKNOWN_PRODUCT_RE.finditer(t):

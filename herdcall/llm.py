@@ -21,7 +21,7 @@ from typing import Any
 
 import httpx
 
-from .nlu import INTENTS, Context, Intent, RuleBrain, is_closed_question
+from .nlu import INTENTS, Context, Intent, RuleBrain, is_closed_question, is_generic_product
 from .numbers import find_numbers
 from .rules import medicines, product_slot
 
@@ -171,7 +171,10 @@ def normalise_slots(args: dict[str, Any], utterance: str = "") -> dict[str, Any]
                     out[k] = nums[0].value
         elif k == "product":
             slot = product_slot(str(v), utterance)
-            out[k] = slot if slot else "?" + str(v)[:40]
+            if slot:
+                out[k] = slot
+            elif not is_generic_product(str(v)):  # "Injection" alone is a form word, not a product to log
+                out[k] = "?" + str(v)[:40]
         elif k == "calf_sex":
             s = str(v).upper()[:1]
             if s in ("M", "F"):

@@ -25,7 +25,7 @@ from sqlalchemy.orm import sessionmaker
 
 from .bus import Bus
 from .db import Animal, Call, Event, Herd, ScheduledCall, Sms, Treatment
-from .nlu import Context, Intent
+from .nlu import Context, Intent, is_generic_product
 from .numbers import ordinal, say_number
 from .rules import (
     TZ,
@@ -413,6 +413,10 @@ class Dialogue:
                     continue
                 if 1 <= days <= 14:
                     self.draft.slots[k] = days
+            elif k == "product" and isinstance(v, str) and v.startswith("?") and is_generic_product(v[1:]):
+                # a bare form word ("Injection") never replaces a product already heard; with none, ask the name
+                if not self.draft.slots.get("product"):
+                    self.draft.slots[k] = "?"
             elif k in SLOT_KEYS:
                 self.draft.slots[k] = v
                 self.draft.defaulted.discard(k)
