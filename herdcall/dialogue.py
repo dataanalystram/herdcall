@@ -315,6 +315,11 @@ class Dialogue:
             if self.draft and "administered_by" in self.pending:
                 self.pending = ["administered_by"]
                 return Reply("Who gave it, so?")
+            if self.draft and "product" in self.pending and (self.unknown_product or self.product_options):
+                if self.product_options:
+                    return Reply(f"Okay. {which_question(self.product_options)}")
+                return Reply("Okay, I won't save it as other. Tell me the product again, or say vet "
+                             "and I'll put you through.")
         elif name == "undo":
             parts.append(self._undo())
         elif name == "query_status":

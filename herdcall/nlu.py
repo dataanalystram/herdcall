@@ -97,6 +97,15 @@ class Context:
     mode: str = "log"  # log | brief (the 7am call)
 
 
+def is_closed_question(ctx: Context) -> bool:
+    """HerdCall just asked a closed question: confirm the read-back (yes / no / a correction), pick a form
+    ("injection or spray?"), or "save it as other?". These answers decide what is written to the register,
+    so they are parsed by the deterministic rules only, never by a language model ("save it" once came back
+    from a model as a plain yes)."""
+    return ctx.pending[:1] == ["confirm"] or ("product" in ctx.pending and bool(ctx.product_options
+                                                                                or ctx.unknown_product))
+
+
 def _clean(text: str) -> str:
     return re.sub(r"\s+", " ", text.replace("\u2014", " - ").replace("\u2013", " - ")).strip()
 
@@ -210,6 +219,8 @@ class RuleBrain:
                 _has(r"\b(other|save it|record it|log it|keep it|write it|yes|yeah|go on|ok(ay)?|grand|do)\b", t) \
                 and not _has(r"\bvet\b", t):
             return [Intent("provide", {"product": "other:" + ctx.unknown_product})]
+        if is_closed_question(ctx) and "product" in ctx.pending and _has(NO_RE, t) and product_slot(text) is None:
+            return [Intent("deny")]
 
         nums = numbers_in(text)
         typed = _apply_self_corrections(text, nums)

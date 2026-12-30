@@ -21,7 +21,7 @@ from typing import Any
 
 import httpx
 
-from .nlu import INTENTS, Context, Intent, RuleBrain
+from .nlu import INTENTS, Context, Intent, RuleBrain, is_closed_question
 from .numbers import find_numbers
 from .rules import medicines, product_slot
 
@@ -237,6 +237,11 @@ class HybridBrain:
     async def interpret(self, utterance: str, ctx: Context) -> list[Intent]:
         rules = self.rules.parse(utterance, ctx)
         self.last_raw = []
+        if is_closed_question(ctx):
+            # closed questions (confirm / which form / save as other) never go to the model
+            self.last_ms = 0.0
+            self.last_used = "rules:closed"
+            return rules
         for brain in self.brains:
             if self.resting.get(brain.name, 0) > time.monotonic():
                 continue

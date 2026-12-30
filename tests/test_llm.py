@@ -54,9 +54,9 @@ async def test_hybrid_falls_back_on_timeout():
     h = HybridBrain([brain_with(slow, timeout_s=0.1)])
     loop = asyncio.get_running_loop()
     t0 = loop.time()
-    out = await h.interpret("yes", Context(pending=["confirm"], herd_numbers=frozenset({52})))
+    out = await h.interpret("fifty-two got thirty mils of pen and strep", CTX)
     assert loop.time() - t0 < 1.0  # latency budget: timeout + 0.5 s guard
-    assert h.last_used == "rules" and out[0].name == "confirm"
+    assert h.last_used == "rules" and out[0].name == "log_treatment"
 
 
 async def test_hybrid_second_provider_used_when_first_fails():
