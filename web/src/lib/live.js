@@ -26,7 +26,7 @@ export function liveReducer(state, ev) {
     case 'latency':
       return { ...state, latency: [...state.latency, { turn: ev.turn_ms, nlu: ev.nlu_ms, brain: ev.brain, call: ev.call_id }].slice(-40) }
     case 'draft':
-      return { ...state, draft: { kind: ev.kind, slots: ev.slots, revision: ev.revision } }
+      return { ...state, draft: { kind: ev.kind, slots: ev.slots, revision: ev.revision, summary: ev.summary } }
     case 'record':
       return { ...state, draft: null }
     case 'sms':

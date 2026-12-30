@@ -510,7 +510,9 @@ class Dialogue:
             text = (f"{say_number(d.slots['dam']).capitalize()} calved, {SEX_WORD[sex]} calf, "
                     f"{d.slots['sire_breed']} sire{ease}. Tag {pron} by {say_date(tag_by, today)}.")
             self.bus.publish("draft", call_id=self.call_id, kind="calving", slots=dict(d.slots),
-                             revision=d.revision, tag_by=tag_by.isoformat())
+                             revision=d.revision, tag_by=tag_by.isoformat(),
+                             summary=f"Cow {d.slots['dam']} calved · {SEX_WORD[sex]} calf · "
+                                     f"{d.slots['sire_breed']} sire{ease}")
             return text
         if str(d.slots["product"]).startswith(OTHER_PREFIX):
             return self._readback_other(d)
@@ -552,6 +554,7 @@ class Dialogue:
                    milk_clear_at=w.milk_clear_at.isoformat() if w.milk_clear_at else None, basis=w.basis,
                    spc_url=med.spc_url)
         self.bus.publish("draft", call_id=self.call_id, kind="treatment", slots=dict(d.slots), revision=d.revision,
+                         summary=_draft_summary(d, med.name),
                          meat_clear_on=w.meat_clear_on.isoformat(),
                          milk_clear_at=w.milk_clear_at.isoformat() if w.milk_clear_at else None)
         return text
@@ -567,6 +570,7 @@ class Dialogue:
                 "you've read the box.")
         self._tool("compute_withdrawal", product=name, basis="not in the verified table: check label")
         self.bus.publish("draft", call_id=self.call_id, kind="treatment", slots=dict(d.slots), revision=d.revision,
+                         summary=_draft_summary(d, f"{name} (other, check label)"),
                          meat_clear_on=None, milk_clear_at=None)
         return text
 
@@ -818,6 +822,15 @@ class Dialogue:
         with self.Session() as s:
             s.add(ScheduledCall(herd_id=self.herd_id, run_at=self.now() + timedelta(hours=1), kind="brief"))
             s.commit()
+
+
+def _draft_summary(d: Draft, product_name: str) -> str:
+    """What the dashboard shows for a read-back: product names, never internal ids like 'pen_strep'."""
+    qty = float(d.slots["quantity_ml"])
+    course = int(d.slots.get("course_days") or 1)
+    bits = [f"Cow {d.slots['animal']}", product_name, f"{qty:g} ml" + (f" × {course} days" if course > 1 else ""),
+            f"given by {d.slots['administered_by']}", f"vet {d.slots['vet']}"]
+    return " · ".join(bits)
 
 
 def _spoken_product(t: Treatment) -> str:

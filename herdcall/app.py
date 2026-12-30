@@ -414,10 +414,20 @@ def create_app(database_url: str | None = None, brain: Any = None, sim_brain: An
         with Session() as s:
             herd = s.get(Herd, hid)
             script = build_brief(s, herd, now)
-            last = s.scalars(select(ScheduledCall).where(ScheduledCall.herd_id == hid)
+            # a snoozed call is a pending row in the future: show it as "snoozed until", not as the last call
+            last = s.scalars(select(ScheduledCall).where(ScheduledCall.herd_id == hid,
+                                                         ScheduledCall.status != "pending")
                              .order_by(ScheduledCall.run_at.desc())).first()
+            snoozed = s.scalars(select(ScheduledCall).where(ScheduledCall.herd_id == hid,
+                                                            ScheduledCall.status == "pending",
+                                                            ScheduledCall.run_at > now)
+                                .order_by(ScheduledCall.run_at)).first()
+            nxt = next_brief_at(now, herd.brief_hour)
+            if snoozed and snoozed.run_at.astimezone(TZ) < nxt:
+                nxt = snoozed.run_at.astimezone(TZ)
             return {"script": script, "brief_hour": herd.brief_hour,
-                    "next_at": next_brief_at(now, herd.brief_hour).isoformat(),
+                    "next_at": nxt.isoformat(),
+                    "snoozed_until": _iso(snoozed.run_at) if snoozed else None,
                     "last": ({"run_at": _iso(last.run_at), "status": last.status} if last else None),
                     "now": now.isoformat()}
 

@@ -20,6 +20,11 @@ describe('live call reducer (SSE events)', () => {
     expect(s.latency[0].turn).toBe(120)
     expect(s.status).toBe('ended')
   })
+  it('a draft carries the human summary (no internal product ids)', () => {
+    const s = run([{ type: 'draft', kind: 'treatment', slots: { product: 'pen_strep' }, revision: 1, summary: 'Cow 52 · Pen & Strep · 30 ml' }])
+    expect(s.draft.summary).toBe('Cow 52 · Pen & Strep · 30 ml')
+  })
+
   it('a draft waits for yes and clears on record', () => {
     let s = run([{ type: 'call_started', call_id: 1 }, { type: 'draft', kind: 'treatment', slots: { animal: 52 }, revision: 1 }])
     expect(s.draft.kind).toBe('treatment')

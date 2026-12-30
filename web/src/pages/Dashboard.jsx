@@ -45,6 +45,14 @@ function useLive(onChange) {
   return { live, connected }
 }
 
+export const BRIEF_STATUS = {
+  placed: 'rang',
+  dry_run: 'built (phone line not live)',
+  nothing_due: 'nothing due, no call',
+  skipped: 'missed (server asleep), not rung late',
+  failed: 'failed to ring',
+}
+
 function Today({ state, brief }) {
   const due = state?.due ?? []
   return (
@@ -53,7 +61,8 @@ function Today({ state, brief }) {
         <div>
           <p className="text-sm text-ink-2">
             7 am call {brief?.next_at && <>· next rings <span className="tnum font-medium text-ink">{dayTime(brief.next_at)}</span></>}
-            {brief?.last && <> · last: {brief.last.status.replace('_', ' ')}</>}
+            {brief?.snoozed_until && <> · <span className="font-medium text-ink">snoozed until {dayTime(brief.snoozed_until)}</span></>}
+            {brief?.last && <> · last: {BRIEF_STATUS[brief.last.status] || brief.last.status.replace('_', ' ')}</>}
           </p>
           <blockquote className="mt-2 border-l-2 border-grass pl-3 leading-relaxed">
             {brief ? brief.script || 'Nothing due, so no call.' : '…'}
@@ -145,7 +154,7 @@ function LiveCall({ live, connected }) {
         <p className="mt-3 rounded-[6px] border border-hay/50 px-3 py-2 text-sm">
           <span className="font-semibold text-hay">Read back, waiting for yes or keypad 1:</span>{' '}
           {live.draft.kind}{live.draft.revision > 1 ? ` (revision ${live.draft.revision})` : ''} ·{' '}
-          {Object.entries(live.draft.slots || {}).filter(([, v]) => v != null && v !== '').map(([k, v]) => `${k.replaceAll('_', ' ')} ${typeof v === 'object' ? JSON.stringify(v) : v}`).join(' · ')}
+          {live.draft.summary || 'reading back…'}
         </p>
       )}
       {live.handoff && <p className="mt-3 text-sm"><span className="font-semibold">Vet hand-off:</span> {live.handoff}</p>}
@@ -184,9 +193,9 @@ function RegisterRow({ r, fresh }) {
         {r.milk_status === 'withdrawal' ? <span className={new Date(r.milk_withdrawal_ends) < new Date() ? 'text-ink-2' : ''}>{dayTime(r.milk_withdrawal_ends)}{new Date(r.milk_withdrawal_ends) < new Date() && <span className="block text-xs">ended</span>}</span> : r.milk_status === 'zero' ? '0 h' : 'not for lactating cows'}
       </td>
       <td className="tnum py-2 pr-3">{day(r.meat_withdrawal_ends)} <span className="text-xs text-ink-2">({r.meat_withdrawal_days} d)</span></td>
-      <td className="py-2 pr-3 text-xs">
-        <span className={`rounded-[4px] px-1.5 py-0.5 ${r.voided ? 'bg-paper-2' : 'bg-grass/10 text-grass'}`}>rev {r.revision}{r.voided ? ' · void' : ''}</span>
-        {!r.voided && r.to_complete?.length > 0 && <span className="mt-1 block text-hay">add {r.to_complete.join(', ').replaceAll('_', ' ')}</span>}
+      <td className="whitespace-nowrap py-2 pr-3 text-xs">
+        <span className={`inline-block whitespace-nowrap rounded-[4px] px-1.5 py-0.5 ${r.voided ? 'bg-paper-2' : 'bg-grass/10 text-grass'}`}>rev {r.revision}{r.voided ? ' · void' : ''}</span>
+        {!r.voided && r.to_complete?.length > 0 && <span className="mt-1 block whitespace-normal text-hay">add {r.to_complete.join(', ').replaceAll('_', ' ')}</span>}
       </td>
       <td className="py-2 text-xs">{r.spc_url && <a className="underline underline-offset-2" href={r.spc_url}>HPRA SPC<span className="sr-only"> for {r.product}</span></a>}</td>
     </tr>
@@ -202,7 +211,7 @@ function Register({ rows, freshId }) {
           <thead className="text-xs text-ink-2">
             <tr className="border-b border-ink/30">
               {['First given', 'Animal', 'Product · licence', 'Qty', 'Given by · vet', 'Milk: label date ends', 'Meat: clear on', 'Revision', 'Source'].map((h) => (
-                <th key={h} scope="col" className="py-2 pr-3 font-medium">{h}</th>
+                <th key={h} scope="col" className="whitespace-nowrap py-2 pr-3 font-medium">{h}</th>
               ))}
             </tr>
           </thead>
