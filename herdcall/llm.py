@@ -40,10 +40,11 @@ TOOLS: list[dict[str, Any]] = [
         "quantity_ml": {"type": "number"},
         "administered_by": {"type": "string", "description": "'me' if the farmer did it, else the person's name"},
         "vet": {"type": "string", "description": "Prescribing vet's name"},
+        "course_days": {"type": "integer", "description": "Days the course runs if the farmer says e.g. 'for three days'"},
     }}},
     {"name": "provide", "description": "Farmer answers the question HerdCall just asked (fills pending fields).", "parameters": {"type": "object", "properties": {
         "animal": ANIMAL, "product": {"type": "string"}, "quantity_ml": {"type": "number"},
-        "administered_by": {"type": "string"}, "vet": {"type": "string"},
+        "administered_by": {"type": "string"}, "vet": {"type": "string"}, "course_days": {"type": "integer"},
         "calf_sex": {"type": "string", "enum": ["M", "F"]}, "sire_breed": {"type": "string"},
         "calving_ease": {"type": "string", "enum": ["unassisted", "assisted", "difficult", "caesarean"]},
     }}},
@@ -58,7 +59,8 @@ TOOLS: list[dict[str, Any]] = [
     {"name": "list_due", "description": "What jobs/deadlines are due.", "parameters": {"type": "object", "properties": {"days": {"type": "integer"}}}},
     {"name": "handoff", "description": "Farmer wants a human: the vet or an advisor.", "parameters": {"type": "object", "properties": {"to": {"type": "string", "enum": ["vet", "advisor"]}}}},
     {"name": "goodbye", "description": "Farmer is finished.", "parameters": {"type": "object", "properties": {}}},
-    {"name": "confirm", "description": "Yes / that's right.", "parameters": {"type": "object", "properties": {}}},
+    {"name": "confirm", "description": "Yes / that's right / save it (answer to a read-back).", "parameters": {"type": "object", "properties": {}}},
+    {"name": "repeat", "description": "Caller asks HerdCall to say that again.", "parameters": {"type": "object", "properties": {}}},
     {"name": "deny", "description": "No (without a correction).", "parameters": {"type": "object", "properties": {}}},
 ]
 
@@ -67,6 +69,8 @@ SYSTEM = (
     "Call one or more tools that capture it. Never answer in prose. Spoken numbers like 'fifty-two' "
     "are cow management numbers unless followed by mils/ml (a quantity). 'Mils' means millilitres. "
     "'Bit of a pull' means assisted. Use the corrected value when the farmer corrects themselves. "
+    "When pending_questions is ['confirm'], HerdCall just read a record back: 'yes'/'grand'/'go on' is confirm, "
+    "'no' alone is deny, and 'no, thirty' is correct with only the changed field. "
     "If nothing fits, call no tool."
 )
 
@@ -158,6 +162,13 @@ def normalise_slots(args: dict[str, Any]) -> dict[str, Any]:
             if not name.lower().startswith(("dr", "doctor")):
                 name = "Dr. " + name.split()[-1].capitalize()
             out[k] = name[:60]
+        elif k == "course_days":
+            try:
+                n = int(v)
+            except (TypeError, ValueError):
+                continue
+            if 1 <= n <= 14:
+                out[k] = n
         elif k == "days":
             try:
                 out[k] = max(1, min(int(v), 31))

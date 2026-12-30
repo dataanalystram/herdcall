@@ -22,8 +22,12 @@ from .rules import find_medicine
 
 INTENTS = (
     "log_calving", "log_treatment", "provide", "correct", "undo", "query_status",
-    "list_withdrawals", "list_due", "handoff", "goodbye", "confirm", "deny", "unknown",
+    "list_withdrawals", "list_due", "handoff", "goodbye", "confirm", "deny", "repeat", "unknown",
 )
+YES_RE = (r"^\s*(yes|yeah|yea|yep|yup|aye|correct|right|grand|sound|perfect|go on|save( it)?|ok(ay)?|"
+          r"that's right|thats right|that's correct|that is right|spot on|it is|confirm(ed)?)\b")
+NO_RE = r"^\s*(no|nope|nah|wrong|not right|change( it)?|that's wrong)\b"
+COURSE_RE = re.compile(r"\b(?:for|over)\s+(\w+(?:[ -]\w+)?)\s+days?\b|\b(\w+)\s+days?\s+(?:running|in a row)\b", re.I)
 
 BREEDS = {
     "aberdeen angus": "Angus", "angus": "Angus", "aa": "Angus", "hereford": "Hereford",
@@ -135,6 +139,14 @@ class RuleBrain:
         if not t:
             return [Intent("unknown")]
 
+        if _has(r"\b(say (that|it) again|repeat( that)?|what did you say|come again|pardon)\b", t):
+            return [Intent("repeat")]
+        if "confirm" in ctx.pending and _has(YES_RE, t) and not _has(r"\b(no|not|actually|wait|but)\b", t) \
+                and not find_numbers(t) and find_medicine(t) is None and len(t.split()) <= 8:
+            out = [Intent("confirm")]
+            if _has(r"\b(bye|goodbye|that's all|thats all|that's it|that is all|all done)\b", t):
+                out.append(Intent("goodbye"))
+            return out
         if _has(r"\b(scratch that|undo|delete (that|the last)|cancel (that|the last)|forget that|strike that)\b", t):
             return [Intent("undo")]
         if _has(r"\b(put me (on|through) to|talk to|speak to|get me|connect me|ring) (the |my |our )?vet\b", t) \
@@ -164,6 +176,7 @@ class RuleBrain:
         elif PRONOUNS_F.search(t):
             animal = "her"
         quantity = typed["quantity"].value if "quantity" in typed else None
+        course = _course_days(t)
 
         # ---- queries
         if _has(r"\b(clear to (sell|go|kill|slaughter|factory|mart)|clear for|ok to sell|okay to sell|can (she|he|it|\d+) go|still on withdrawal|is .* on withdrawal|withdrawal (on|for))\b", t) and animal is not None:
@@ -187,7 +200,7 @@ class RuleBrain:
             tr_animal = animal if not is_calving else "her"
             intents.append(Intent("log_treatment", _drop_none({
                 "animal": tr_animal, "product": med.id if med else _guess_product_words(t),
-                "quantity_ml": quantity, **people,
+                "quantity_ml": quantity, "course_days": course, **people,
             })))
         if intents:
             return intents
@@ -205,6 +218,8 @@ class RuleBrain:
                 fields["product"] = med.id
             if quantity is not None:
                 fields["quantity_ml"] = quantity
+            if course:
+                fields["course_days"] = course
             if "animal" in typed:
                 n = typed["animal"].as_int
                 if ctx.last_kind == "treatment" and n not in ctx.herd_numbers:
@@ -226,6 +241,8 @@ class RuleBrain:
             provided["quantity_ml"] = typed["animal"].value
         if med:
             provided["product"] = med.id
+        if course:
+            provided["course_days"] = course
         if sex:
             provided["calf_sex"] = sex
         if breed:
@@ -243,11 +260,22 @@ class RuleBrain:
                 provided["product"] = _guess_product_words(t)
         if provided:
             return [Intent("provide", provided)]
-        if _has(r"^\s*(yes|yeah|yep|correct|right|grand|that's right|sound|perfect)\b", t):
+        if _has(YES_RE, t):
             return [Intent("confirm")]
-        if _has(r"^\s*(no|nope|wrong)\b", t):
+        if _has(NO_RE, t):
             return [Intent("deny")]
         return [Intent("unknown")]
+
+
+def _course_days(t: str) -> int | None:
+    m = COURSE_RE.search(t)
+    if not m:
+        return None
+    nums = find_numbers(m.group(1) or m.group(2) or "")
+    if not nums:
+        return None
+    n = nums[0].as_int
+    return n if 1 <= n <= 14 else None
 
 
 def _guess_product_words(t: str) -> str:
