@@ -19,4 +19,11 @@ describe('farm clock (Europe/Dublin)', () => {
     expect(countdown('2026-12-30', now).text).toBe('today')
     expect(countdown('2027-01-09', now)).toEqual({ text: 'in 10 days', tone: 'ink' })
   })
+  it('null or missing dates never throw (check-label rows have no meat date)', () => {
+    expect(daysUntil(null)).toBeNull()
+    expect(daysUntil(undefined)).toBeNull()
+    expect(daysUntil('')).toBeNull()
+    expect(countdown(null)).toEqual({ text: 'check label', tone: 'rust' })
+    expect(day(null)).toBe('—')
+  })
 })

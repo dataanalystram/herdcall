@@ -3,6 +3,7 @@ import { FileText, RotateCcw, AlarmClock, Radio, ListChecks, CalendarRange, Phon
 import Phone from '../components/Phone.jsx'
 import CallMe from '../components/CallMe.jsx'
 import EarTag from '../components/EarTag.jsx'
+import PanelBoundary from '../components/PanelBoundary.jsx'
 import { api, AUDIT_PACK_URL } from '../lib/api.js'
 import { liveReducer, initialLive, percentile, toolLine } from '../lib/live.js'
 import { day, dayTime, clock, countdown, daysUntil } from '../lib/time.js'
@@ -290,16 +291,22 @@ function WithdrawalCalendar({ withdrawals }) {
             </div>
             <ul>
               {withdrawals.map((w, i) => {
-                const meat = Math.min(days, Math.max(0, daysUntil(w.meat_clear_on)))
-                const milk = w.milk_clear_at ? Math.min(days, Math.max(0, daysUntil(w.milk_clear_at.slice(0, 10)) + 1)) : 0
+                const unknown = !w.meat_clear_on // check-label row: no verified date, so no bar length
+                const meat = unknown ? days : Math.min(days, Math.max(0, daysUntil(w.meat_clear_on) ?? 0))
+                const milkDays = typeof w.milk_clear_at === 'string' ? daysUntil(w.milk_clear_at.slice(0, 10)) : null
+                const milk = milkDays != null ? Math.min(days, Math.max(0, milkDays + 1)) : 0
                 return (
                   <li key={i} className="grid items-center border-t border-line py-1.5" style={{ gridTemplateColumns: `13rem repeat(${days}, 1fr)` }}>
                     <span className="flex min-w-0 items-center gap-2 pr-2 text-sm" title={w.product}><EarTag n={w.animal} size="sm" /><span className="truncate">{w.product}</span></span>
                     <span className="sr-only">
-                      {w.milk_clear_at ? `milk out until ${dayTime(w.milk_clear_at)}, ` : ''}not for slaughter until {day(w.meat_clear_on)}
+                      {unknown ? 'not on the verified label list: check the label for milk and meat' : <>{w.milk_clear_at ? `milk out until ${dayTime(w.milk_clear_at)}, ` : ''}not for slaughter until {day(w.meat_clear_on)}</>}
                     </span>
                     <div className="relative col-span-full col-start-2 h-6" aria-hidden>
-                      <span className="absolute inset-y-0 left-0 rounded-[3px] bg-hay/25" style={{ width: `${(meat / days) * 100}%` }} />
+                      {unknown ? (
+                        <span className="hatch absolute inset-y-0 left-0 flex w-full items-center rounded-[3px] border border-dashed border-rust/60 px-2 text-[11px] font-semibold text-rust">check label: no verified date</span>
+                      ) : (
+                        <span className="absolute inset-y-0 left-0 rounded-[3px] bg-hay/25" style={{ width: `${(meat / days) * 100}%` }} />
+                      )}
                       {milk > 0 && <span className="absolute inset-y-1 left-0 rounded-[3px] bg-rust" style={{ width: `${(milk / days) * 100}%` }} />}
                     </div>
                   </li>
@@ -374,6 +381,7 @@ export default function Dashboard() {
   const [brief, setBrief] = useState(null)
   const [freshId, setFreshId] = useState(null)
   const [err, setErr] = useState('')
+  const [resetKey, setResetKey] = useState(0)
   const timer = useRef(null)
   const known = useRef(new Set())
 
@@ -401,12 +409,18 @@ export default function Dashboard() {
   const { live, connected } = useLive(onChange)
 
   useEffect(() => {
-    load()
+    // /app?reset=1 resets this browser's demo herd even if the page can't draw (escape hatch for judges)
+    const q = new URLSearchParams(window.location.search)
+    if (q.get('reset') === '1') {
+      window.history.replaceState(null, '', '/app')
+      api.reset().catch(() => setErr('Reset is limited to a few per hour.')).finally(load)
+    } else load()
   }, [load])
 
   const reset = async () => {
     try {
       await api.reset()
+      setResetKey((k) => k + 1)
       load()
     } catch {
       setErr('Reset is limited to a few per hour.')
@@ -441,16 +455,16 @@ export default function Dashboard() {
       {err && <p role="alert" className="mx-auto max-w-7xl px-5 pt-3 text-sm text-rust">{err}</p>}
       <main id="main" className="mx-auto grid max-w-7xl grid-cols-[minmax(0,1fr)] gap-5 px-5 py-6 lg:grid-cols-[400px_minmax(0,1fr)]">
         <div className="min-w-0 lg:sticky lg:top-4 lg:self-start">
-          <Phone compact />
+          <PanelBoundary name="phone" resetKey={resetKey}><Phone compact /></PanelBoundary>
           <p className="mt-3 text-center text-xs text-ink-2">This phone and the real Twilio number reach the same dialogue code. This herd is your own copy: other visitors can't see or reset it.</p>
           <div className="mt-4"><CallMe /></div>
         </div>
         <div className="min-w-0 space-y-5">
-          <Today state={state} brief={brief} />
-          <LiveCall live={live} connected={connected} />
-          <Register rows={rows} freshId={freshId} />
-          <WithdrawalCalendar withdrawals={state?.withdrawals ?? []} />
-          <Calls calls={state?.calls ?? []} liveSms={live.sms} />
+          <PanelBoundary name="Today panel" resetKey={resetKey}><Today state={state} brief={brief} /></PanelBoundary>
+          <PanelBoundary name="Live call panel" resetKey={resetKey}><LiveCall live={live} connected={connected} /></PanelBoundary>
+          <PanelBoundary name="remedies register" resetKey={resetKey}><Register rows={rows} freshId={freshId} /></PanelBoundary>
+          <PanelBoundary name="withdrawal calendar" resetKey={resetKey}><WithdrawalCalendar withdrawals={state?.withdrawals ?? []} /></PanelBoundary>
+          <PanelBoundary name="call log" resetKey={resetKey}><Calls calls={state?.calls ?? []} liveSms={live.sms} /></PanelBoundary>
         </div>
       </main>
     </div>

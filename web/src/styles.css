@@ -73,3 +73,8 @@ body { font-family: var(--font-sans); font-size: 16px; line-height: 1.5; -webkit
 @media (min-width: 1024px) {
   .hero-scrim { background: linear-gradient(90deg, rgb(21 26 22 / 0.82) 0%, rgb(21 26 22 / 0.66) 45%, rgb(21 26 22 / 0.15) 75%, rgb(21 26 22 / 0.05) 100%); }
 }
+
+/* check-label rows: no verified date, drawn as a dashed hatched bar rather than a length */
+.hatch {
+  background-image: repeating-linear-gradient(135deg, rgba(166, 61, 36, 0.10) 0 6px, transparent 6px 12px);
+}
