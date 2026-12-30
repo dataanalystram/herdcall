@@ -106,3 +106,12 @@ async def test_go_on_never_returns_after_guided_question(dialogue):
     for t in texts[guided_at:]:
         assert not t.endswith("Go on."), texts
     assert any("What did she get" in t for t in texts[guided_at + 1:]), texts
+
+
+# ---------------------------------------------------------------- QA: "on withdrawal from Pen"
+async def test_status_answer_uses_full_spoken_product_name(dialogue):
+    await dialogue.handle("fifty-two got thirty mils of pen and strep")
+    await dialogue.handle("yes")
+    r = await dialogue.handle("is fifty-two clear to sell")
+    assert "from Pen and Strep." in r.text, r.text
+    assert "from Pen." not in r.text

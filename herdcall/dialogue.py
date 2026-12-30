@@ -751,7 +751,7 @@ class Dialogue:
             return (f"{say_number(n).capitalize()} had {unknown[-1].product_name}, which isn't on my label list, "
                     "so I can't give you a date. Check the box before her milk or meat goes anywhere.")
         latest = max(rows, key=lambda t: t.meat_clear_on)
-        text = (f"No. {say_number(n).capitalize()} is on withdrawal from {latest.product_name.split(' ')[0]}. "
+        text = (f"No. {say_number(n).capitalize()} is on withdrawal from {_spoken_product(latest)}. "
                 f"No slaughter before {say_date(latest.meat_clear_on, now.date())}.")
         milk = [t for t in rows if t.milk_status in ("withdrawal", "dry_cow") and t.milk_clear_at]
         if milk and in_milk:
@@ -818,6 +818,12 @@ class Dialogue:
         with self.Session() as s:
             s.add(ScheduledCall(herd_id=self.herd_id, run_at=self.now() + timedelta(hours=1), kind="brief"))
             s.commit()
+
+
+def _spoken_product(t: Treatment) -> str:
+    """The product as a farmer says it ('Pen and Strep'), never a cut-off label name ('Pen')."""
+    med = medicines().get(t.medicine_id or "")
+    return med.spoken if med else (t.product_name or "a product")
 
 
 def _spoken_label(label: str) -> str:
