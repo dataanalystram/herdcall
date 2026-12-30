@@ -57,14 +57,14 @@ and that rings the farmer first when the law needs something from them.
 - **AI with guard rails.** Rules handle closed questions (yes/no, keypad, "injection or spray?") instantly. Open
   speech goes to an LLM (Groq gpt-oss-20b, with a Gemini fallback) that may only call labelling tools: animal,
   product, quantity, intent. It never writes the reply and never sees a withdrawal number. Withdrawal dates come
-  from deterministic code and a table of 29 cattle products, each read from section 3.12 of its official
+  from deterministic code and a table of 34 cattle products, each read from section 3.12 of its official
   HPRA/EMA product sheet. If the model is rate limited, the rules take over mid-call.
 - **Law in code:** calf deadlines from S.I. No. 254/2023 and EU 2021/520 (tag by birth + 20 days; register by the
   earlier of birth + 27 and tagging + 7). Register fields follow EU 2019/6 Art 108.
 - **Web:** React, Vite and Tailwind, with a live dashboard over Server-Sent Events. The browser simulator sends the
   exact Conversation Relay JSON to the same dialogue code.
-- **Quality:** 413 backend tests, including adversarial speech, every transcript from our internal judging rounds,
-  protocol and signature tests, and PDF layout. 29 front-end tests. Playwright end-to-end runs against the deployed
+- **Quality:** 491 backend tests, including adversarial speech, every transcript from our internal judging rounds,
+  protocol and signature tests, and PDF layout. 30 front-end tests. Playwright end-to-end runs against the deployed
   site, axe WCAG 2.2 AA shows 0 serious issues, and Lighthouse scores ≥ 90. CI runs ruff, bandit, pip-audit,
   gitleaks and a Docker smoke test.
 

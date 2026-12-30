@@ -123,17 +123,19 @@ Going live on a real Twilio number: [docs/DEPLOY.md](docs/DEPLOY.md).
 ## Tests
 
 ```bash
-pytest -q                 # 413 backend tests: rules, NLU (adversarial), dialogue, CR protocol, signatures, PDF, LLM failure
+pytest -q                 # 491 backend tests: rules, NLU (adversarial), dialogue, CR protocol, signatures, PDF, LLM failure
 ruff check . && bandit -q -r herdcall -lll
-(cd web && npm test)      # 29 vitest
+(cd web && npm test)      # 30 vitest
 cd e2e && npm i && BASE_URL=https://herdcall.onrender.com npx playwright test   # against the deployed site
 ```
 
 CI (GitHub Actions) runs backend, web, a Docker build that serves `/healthz` and the PDF, and gitleaks on every push.
-Measured on the deployed site on 30 Dec 2026: Playwright e2e (aha call, keypad confirm, 7 am brief, live dashboard,
-Los Angeles timezone), 11/11 passing; axe WCAG 2.2 AA with 0 violations on `/` and `/app` (desktop and mobile);
-Lighthouse desktop 100 / 100 / 100 / 100 and mobile 99 / 100 / 100 / 100 (performance / accessibility / best
-practices / SEO), CLS 0. Scores vary a few points between runs.
+Measured on the deployed site on 30 Dec 2026 (round 5, main 23ce5f3): Playwright e2e 18/18 passing (aha call, keypad
+confirm, 7 am brief, live dashboard, unknown product saved as "check label" with the dashboard still drawing after a
+reload, `/app?reset=1`, a tube counted not measured, "how long is Ketofen", the read-back length, the landing hero equal
+to the live agent's reply, Los Angeles timezone; desktop and mobile); axe WCAG 2.2 AA with 0 violations on `/` and
+`/app` (desktop and mobile); Lighthouse desktop 99 / 100 / 100 / 100 and mobile 97 / 100 / 100 / 100 (performance /
+accessibility / best practices / SEO).
 
 ## Status and honest limitations
 
