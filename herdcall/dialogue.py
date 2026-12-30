@@ -1043,7 +1043,7 @@ class Dialogue:
             return f"I can't find number {say_number(n)} in your herd."
         bits = [_due_phrase(i, today) for i in items if i.kind in ("tag", "register")]
         why = {"tag": "Calves must be tagged within 20 days of birth.",
-               "register": "Calves must be registered within 27 days of birth."}
+               "register": "Calves must be registered within 27 days of birth, or 7 days after tagging if that's sooner."}
         out = ""
         if bits:
             out = _counted(len(bits), f"job{'s' if len(bits) != 1 else ''} for {say_number(n)}", bits, noun=False)
@@ -1097,7 +1097,7 @@ def _counted(n: int, what: str, items: list[str], noun: bool = True, cap: int = 
     """'Five due: a; b; c; d; e.' The spoken number always equals what follows: past ``cap`` items the rest are
     counted out loud ('and two more on the dashboard'), never silently dropped."""
     head = f"{say_number(n).capitalize()} {what}: " if noun else f"{say_number(n).capitalize()} {what}: "
-    shown = items[:cap] if len(items) > cap else items
+    shown = items[:cap] if len(items) > cap + 1 else items  # never "and one more": just say it
     text = head + "; ".join(shown)
     if len(items) > len(shown):
         text += f"; and {say_number(len(items) - len(shown))} more on the dashboard"

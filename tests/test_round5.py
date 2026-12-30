@@ -402,3 +402,10 @@ async def test_readback_is_short(dialogue, line):
     assert words <= 22, (words, readback)
     assert re.search(r"label date|withdrawal zero|Not for cows|Dry cow", readback)
     assert "Meat clear" in readback or "Meat withdrawal zero" in readback
+
+
+def test_counted_never_says_and_one_more():
+    from herdcall.dialogue import _counted
+    assert "more" not in _counted(7, "due", [f"item {i}" for i in range(7)])
+    t = _counted(9, "due", [f"item {i}" for i in range(9)])
+    assert t.endswith("; and three more on the dashboard.") and t.startswith("Nine due: ")
