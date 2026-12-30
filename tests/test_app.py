@@ -178,3 +178,26 @@ def test_security_headers_and_spa_fallback(client):
 def test_path_traversal_blocked(client):
     r = client.get("/..%2F..%2Fetc%2Fpasswd")
     assert "root:" not in r.text
+
+
+def test_twiml_voice_and_language_are_set_and_documented_attributes_only():
+    import re as _re
+    import xml.etree.ElementTree as ET
+
+    from herdcall.twiml import conversation_relay_twiml
+    xml = conversation_relay_twiml("wss://x.example/ws", "Hello", "mils,heifer", {"herd_id": "1"},
+                                   action_url="https://x.example/connect-action")
+    cr = ET.fromstring(xml).find("Connect/ConversationRelay")
+    a = cr.attrib
+    assert a["voice"] == "Niamh-Neural" and a["ttsProvider"] == "Amazon" and a["ttsLanguage"] == "en-IE"
+    assert a["transcriptionProvider"] == "Deepgram" and a["transcriptionLanguage"] == "en-GB"
+    assert 'voice=""' not in xml and all(v != "" for v in a.values())
+    documented = {"url", "welcomeGreeting", "welcomeGreetingInterruptible", "language", "ttsLanguage", "ttsProvider",
+                  "voice", "transcriptionLanguage", "transcriptionProvider", "speechModel", "interruptible",
+                  "interruptSensitivity", "reportInputDuringAgentSpeech", "dtmfDetection", "ignoreBackchannel",
+                  "echoPromptFiltering", "applicationReconnect", "hints", "speechTimeout", "events", "debug",
+                  "preemptible", "profanityFilter", "turnDetection", "partialPrompts", "elevenlabsTextNormalization"}
+    assert set(a) <= documented, set(a) - documented
+    assert a["interruptSensitivity"] in ("high", "medium", "low")
+    assert a["reportInputDuringAgentSpeech"] in ("none", "dtmf", "speech", "any")
+    assert _re.match(r"^wss://", a["url"])

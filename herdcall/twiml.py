@@ -36,13 +36,22 @@ def conversation_relay_twiml(ws_url: str, greeting: str, hints: str, params: dic
 
     Attribute names follow https://www.twilio.com/docs/voice/twiml/connect/conversationrelay
     """
+    # Voice and language (checked against the noun page and "Picking a voice", 30 Dec 2026):
+    #  * TTS: Amazon Polly "Niamh-Neural" is Twilio's English (Ireland) en-IE neural voice; for
+    #    <ConversationRelay> the voice value has no "Polly." prefix.
+    #  * STT: Deepgram nova-3-general. Twilio's default-settings table lists en-GB (not en-IE) for Deepgram,
+    #    so transcription runs as en-GB, the closest listed accent model; the hints carry Irish farm words.
+    #  * An invalid provider/voice pair ends the session with error 64101, so every value is env-overridable
+    #    without a code change (docs/DEPLOY.md lists the fallback: CR_TTS_PROVIDER=ElevenLabs, CR_VOICE="").
     relay = {
         "url": ws_url,
         "welcomeGreeting": greeting,
         "welcomeGreetingInterruptible": "any",
-        "language": os.environ.get("CR_LANGUAGE", "en-US"),
-        "ttsProvider": os.environ.get("CR_TTS_PROVIDER", "ElevenLabs"),
-        "voice": os.environ.get("CR_VOICE", ""),
+        "language": os.environ.get("CR_LANGUAGE", "en-GB"),
+        "ttsLanguage": os.environ.get("CR_TTS_LANGUAGE", "en-IE"),
+        "ttsProvider": os.environ.get("CR_TTS_PROVIDER", "Amazon"),
+        "voice": os.environ.get("CR_VOICE", "Niamh-Neural"),
+        "transcriptionLanguage": os.environ.get("CR_STT_LANGUAGE", "en-GB"),
         "transcriptionProvider": os.environ.get("CR_STT_PROVIDER", "Deepgram"),
         "speechModel": os.environ.get("CR_SPEECH_MODEL", "nova-3-general"),
         "interruptible": "any",
