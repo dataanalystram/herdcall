@@ -81,7 +81,7 @@ function CallCard() {
     return () => clearInterval(t)
   }, [])
   return (
-    <figure className="on-night rounded-[14px] border border-white/10 bg-night/95 p-5 text-paper shadow-[0_24px_60px_-20px_rgb(0_0_0/0.6)]">
+    <figure className="on-night rounded-[14px] border border-white/10 bg-night/95 p-5 lg:mt-2 text-paper shadow-[0_24px_60px_-20px_rgb(0_0_0/0.6)]">
       <div className="flex items-center justify-between text-sm text-moss">
         <span className="flex items-center gap-2"><PhoneIncoming size={16} aria-hidden /> HerdCall · Conversation Relay</span>
         <span className="tnum" aria-hidden>0:14</span>
@@ -144,7 +144,7 @@ export default function Landing() {
             <img src="/img/cows-1200.jpg" alt="Black and white dairy cows grazing a green Irish pasture under a dark rain sky" width="1600" height="1065" fetchpriority="high" className="absolute inset-0 -z-20 h-full w-full object-cover object-[center_60%]" />
           </picture>
           <div className="hero-scrim absolute inset-0 -z-10" aria-hidden />
-          <div className="on-night mx-auto grid max-w-6xl items-center gap-10 px-5 pb-16 pt-12 lg:grid-cols-[1.05fr_0.95fr] lg:pb-24 lg:pt-20">
+          <div className="on-night mx-auto grid max-w-6xl items-start gap-10 px-5 pb-16 pt-12 lg:grid-cols-[1.05fr_0.95fr] lg:pb-24 lg:pt-20">
             <div>
               <p className="text-[15px] font-medium text-moss">A phone line for Irish dairy and suckler farmers</p>
               <h1 className="mt-3 font-display text-[2.6rem] leading-[1.05] tracking-tight sm:text-6xl">
