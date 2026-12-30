@@ -19,9 +19,13 @@ dialogue code as the phone line. Type in the box, or press the microphone button
    - `Gave the brown one a shot of Engemycin` → it asks which cow (it won't take "one" as a cow number), then
      asks injection or spray, because the withdrawal periods differ.
    - `Is forty-seven clear to sell?` or `What's on withdrawal?` → answers from the register.
-   - `Change the last one to twenty mils` after saving → revision 2; revision 1 stays in the history.
-   - `Forty got ten mils of something I made up` → it won't guess a withdrawal and tells you to check the label.
-   - Stay silent → a nudge at about 6 seconds, then a keypad offer, then a polite goodbye.
+   - `Change the last one to twenty mils` after saving → read-back, `yes` → "Saved as revision two"; revision 1
+     stays in the history.
+   - `Forty-four got ten mils of Zorbaflex` (not a real product) → it won't guess a withdrawal; say `save it` and the
+     register says "check label".
+   - Stay silent → about 6 seconds after HerdCall stops talking: "Still there? Take your time.", then the keypad
+     offer, then a polite goodbye (nothing unconfirmed is saved). The timer counts from the estimated end of its own
+     speech, so after a long read-back it waits longer.
    - `Put me on to the vet` → the hand-off (on the phone line Twilio dials the vet with a whisper summary).
 5. Press **Get this morning's 7 am call** for the outbound brief built from the herd's deadlines. Press 1 to repeat,
    2 to snooze, or say "snooze it".
