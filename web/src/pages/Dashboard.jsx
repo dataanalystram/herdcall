@@ -2,6 +2,7 @@ import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
 import { FileText, RotateCcw, AlarmClock, Radio, ListChecks, CalendarRange, PhoneCall, MessageSquareText, Activity, ArrowLeft } from 'lucide-react'
 import Phone from '../components/Phone.jsx'
 import CallMe from '../components/CallMe.jsx'
+import EarTag from '../components/EarTag.jsx'
 import { api, AUDIT_PACK_URL } from '../lib/api.js'
 import { liveReducer, initialLive, percentile, toolLine } from '../lib/live.js'
 import { day, dayTime, clock, countdown, daysUntil } from '../lib/time.js'
@@ -174,44 +175,91 @@ function LiveCall({ live, connected }) {
   )
 }
 
+function milkCell(r) {
+  if (r.milk_status === 'withdrawal') {
+    const ended = new Date(r.milk_withdrawal_ends) < new Date()
+    return { text: dayTime(r.milk_withdrawal_ends), note: ended ? 'label date passed; test before the tank' : '', ended }
+  }
+  if (r.milk_status === 'zero') return { text: '0 h (label)', note: '' }
+  if (r.milk_status === 'dry_cow') return { text: 'dry cow tube', note: dayTime(r.milk_withdrawal_ends) ? `not before ${day(r.milk_withdrawal_ends)}` : '' }
+  if (r.milk_status === 'check_label') return { text: 'check the label', note: 'not on the verified list' }
+  return { text: 'not for cows in milk', note: '' }
+}
+
+function SpcLink({ r }) {
+  if (!r.spc_url) return null
+  return (
+    <a className="inline-flex min-h-11 min-w-11 items-center underline underline-offset-2" href={r.spc_url}>
+      HPRA label<span className="sr-only"> for {r.product}</span>
+    </a>
+  )
+}
+
 function RegisterRow({ r, fresh }) {
   const ref = useRef(null)
   useEffect(() => {
     if (fresh) inkIn(ref.current)
   }, [fresh])
+  const milk = milkCell(r)
   return (
-    <tr ref={ref} className={`border-b border-line align-top ${r.voided ? 'text-ink-2' : ''}`}>
-      <td className="tnum py-2 pr-3">{dayTime(r.first_administered)}</td>
-      <td className="tnum py-2 pr-3 font-semibold">{r.animal}</td>
-      <td className="py-2 pr-3">
-        <span className={r.voided ? 'line-through' : ''}>{r.product}</span>
+    <tr ref={ref} className={`align-top ${r.voided ? 'text-ink-2' : ''}`}>
+      <td className="tnum py-2.5 pl-12 pr-3">{dayTime(r.first_administered)}</td>
+      <td className="py-2.5 pr-3"><EarTag n={r.animal} size="sm" /></td>
+      <td className="py-2.5 pr-3">
+        <span className={`font-medium ${r.voided ? 'line-through' : ''}`}>{r.product}</span>
         <span className="block text-xs text-ink-2">{r.licence}</span>
       </td>
-      <td className="tnum py-2 pr-3">{r.quantity_ml} ml{r.course_days > 1 ? ` × ${r.course_days} d` : ''}</td>
-      <td className="py-2 pr-3">{r.administered_by}<span className="block text-xs text-ink-2">{r.prescribing_vet}</span></td>
-      <td className="tnum py-2 pr-3 text-rust">
-        {r.milk_status === 'withdrawal' ? <span className={new Date(r.milk_withdrawal_ends) < new Date() ? 'text-ink-2' : ''}>{dayTime(r.milk_withdrawal_ends)}{new Date(r.milk_withdrawal_ends) < new Date() && <span className="block text-xs">ended</span>}</span> : r.milk_status === 'zero' ? '0 h' : 'not for lactating cows'}
+      <td className="tnum whitespace-nowrap py-2.5 pr-3">{r.quantity_ml} ml{r.course_days > 1 ? ` × ${r.course_days} d` : ''}</td>
+      <td className="py-2.5 pr-3">{r.administered_by}<span className="block text-xs text-ink-2">{r.prescribing_vet}</span></td>
+      <td className="tnum py-2.5 pr-3">
+        <span className={milk.ended ? 'text-ink-2' : 'font-medium text-rust'}>{milk.text}</span>
+        {milk.note && <span className="block text-xs text-ink-2">{milk.note}</span>}
       </td>
-      <td className="tnum py-2 pr-3">{day(r.meat_withdrawal_ends)} <span className="text-xs text-ink-2">({r.meat_withdrawal_days} d)</span></td>
-      <td className="whitespace-nowrap py-2 pr-3 text-xs">
+      <td className="tnum whitespace-nowrap py-2.5 pr-3">{r.meat_withdrawal_ends ? day(r.meat_withdrawal_ends) : 'check label'} {r.meat_withdrawal_days != null && <span className="text-xs text-ink-2">({r.meat_withdrawal_days} d)</span>}</td>
+      <td className="whitespace-nowrap py-2.5 pr-3 text-xs">
         <span className={`inline-block whitespace-nowrap rounded-[4px] px-1.5 py-0.5 ${r.voided ? 'bg-paper-2' : 'bg-grass/10 text-grass'}`}>rev {r.revision}{r.voided ? ' · void' : ''}</span>
         {!r.voided && r.to_complete?.length > 0 && <span className="mt-1 block whitespace-normal text-hay">add {r.to_complete.join(', ').replaceAll('_', ' ')}</span>}
       </td>
-      <td className="py-2 text-xs">{r.spc_url && <a className="underline underline-offset-2" href={r.spc_url}>HPRA SPC<span className="sr-only"> for {r.product}</span></a>}</td>
+      <td className="py-0.5 pr-3 text-xs"><SpcLink r={r} /></td>
     </tr>
+  )
+}
+
+function RegisterCard({ r }) {
+  const milk = milkCell(r)
+  return (
+    <li className={`ledger-paper rounded-[6px] border border-line py-3 pl-12 pr-3 ${r.voided ? 'text-ink-2' : ''}`}>
+      <div className="flex items-start gap-3">
+        <EarTag n={r.animal} />
+        <div className="min-w-0 flex-1">
+          <p className={`font-medium ${r.voided ? 'line-through' : ''}`}>{r.product}</p>
+          <p className="tnum text-sm text-ink-2">{r.quantity_ml} ml{r.course_days > 1 ? ` × ${r.course_days} d` : ''} · {dayTime(r.first_administered)}</p>
+        </div>
+        <span className={`shrink-0 rounded-[4px] px-1.5 py-0.5 text-xs ${r.voided ? 'bg-paper-2' : 'bg-grass/10 text-grass'}`}>rev {r.revision}{r.voided ? ' · void' : ''}</span>
+      </div>
+      <dl className="tnum mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-sm">
+        <dt className="text-ink-2">Milk label date</dt><dd className={milk.ended ? '' : 'font-medium text-rust'}>{milk.text}</dd>
+        <dt className="text-ink-2">Meat clear</dt><dd>{r.meat_withdrawal_ends ? day(r.meat_withdrawal_ends) : 'check label'}</dd>
+        <dt className="text-ink-2">Given by · vet</dt><dd>{r.administered_by} · {r.prescribing_vet}</dd>
+      </dl>
+      <SpcLink r={r} />
+    </li>
   )
 }
 
 function Register({ rows, freshId }) {
   return (
     <Panel id="register" icon={ListChecks} title="Animal remedies register" action={<span className="text-xs text-ink-2">EU 2019/6 Art 108 · DAFM</span>}>
-      <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Remedy register table, scrolls sideways">
-        <table className="w-full min-w-[860px] text-left text-sm">
+      <ul className="space-y-3 md:hidden" aria-label="Remedy register, newest first">
+        {rows.map((r) => <RegisterCard key={r.id} r={r} />)}
+      </ul>
+      <div className="ledger-paper hidden max-w-full overflow-x-auto rounded-[4px] border border-line md:block" tabIndex={0} role="region" aria-label="Remedy register table, scrolls sideways">
+        <table className="w-full min-w-[960px] text-left text-sm">
           <caption className="sr-only">Remedy register, newest first, including voided revisions</caption>
-          <thead className="text-xs text-ink-2">
-            <tr className="border-b border-ink/30">
-              {['First given', 'Animal', 'Product · licence', 'Qty', 'Given by · vet', 'Milk: label date ends', 'Meat: clear on', 'Revision', 'Source'].map((h) => (
-                <th key={h} scope="col" className="whitespace-nowrap py-2 pr-3 font-medium">{h}</th>
+          <thead className="smallcaps text-[13px] text-ink-2">
+            <tr className="border-b-2 border-ink/40">
+              {['First given', 'Animal', 'Product · licence', 'Qty', 'Given by · vet', 'Milk: label date', 'Meat: clear on', 'Revision', 'Source'].map((h, i) => (
+                <th key={h} scope="col" className={`whitespace-nowrap py-2 pr-3 font-semibold ${i === 0 ? 'pl-12' : ''}`}>{h}</th>
               ))}
             </tr>
           </thead>
@@ -233,9 +281,10 @@ function WithdrawalCalendar({ withdrawals }) {
       {withdrawals.length === 0 ? (
         <p className="text-ink-2">Nothing on withdrawal.</p>
       ) : (
+        <>
         <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Withdrawal calendar, scrolls sideways">
-          <div className="min-w-[640px]">
-            <div className="grid text-[11px] text-ink-2" style={{ gridTemplateColumns: `9rem repeat(${days}, 1fr)` }} aria-hidden>
+          <div className="min-w-[720px]">
+            <div className="grid text-[11px] text-ink-2" style={{ gridTemplateColumns: `13rem repeat(${days}, 1fr)` }} aria-hidden>
               <span />
               {cols.map((d, i) => <span key={i} className="tnum text-center">{i % 3 === 0 ? day(d).split(' ').slice(1).join(' ') : ''}</span>)}
             </div>
@@ -244,8 +293,8 @@ function WithdrawalCalendar({ withdrawals }) {
                 const meat = Math.min(days, Math.max(0, daysUntil(w.meat_clear_on)))
                 const milk = w.milk_clear_at ? Math.min(days, Math.max(0, daysUntil(w.milk_clear_at.slice(0, 10)) + 1)) : 0
                 return (
-                  <li key={i} className="grid items-center border-t border-line py-1.5" style={{ gridTemplateColumns: `9rem repeat(${days}, 1fr)` }}>
-                    <span className="truncate pr-2 text-sm"><span className="tnum font-semibold">{w.animal}</span> · {w.product.split(' ')[0]}</span>
+                  <li key={i} className="grid items-center border-t border-line py-1.5" style={{ gridTemplateColumns: `13rem repeat(${days}, 1fr)` }}>
+                    <span className="flex min-w-0 items-center gap-2 pr-2 text-sm" title={w.product}><EarTag n={w.animal} size="sm" /><span className="truncate">{w.product}</span></span>
                     <span className="sr-only">
                       {w.milk_clear_at ? `milk out until ${dayTime(w.milk_clear_at)}, ` : ''}not for slaughter until {day(w.meat_clear_on)}
                     </span>
@@ -257,12 +306,14 @@ function WithdrawalCalendar({ withdrawals }) {
                 )
               })}
             </ul>
-            <p className="mt-3 flex flex-wrap gap-4 text-xs text-ink-2">
-              <span className="flex items-center gap-1.5"><span className="h-2.5 w-5 rounded-[2px] bg-rust" aria-hidden /> milk out (label date; test before the tank)</span>
-              <span className="flex items-center gap-1.5"><span className="h-2.5 w-5 rounded-[2px] bg-hay/25" aria-hidden /> not for slaughter</span>
-            </p>
+
           </div>
         </div>
+        <p className="mt-3 flex flex-wrap gap-4 text-xs text-ink-2">
+              <span className="flex items-center gap-1.5"><span className="h-2.5 w-5 rounded-[2px] bg-rust" aria-hidden /> milk out (label date; test before the tank)</span>
+              <span className="flex items-center gap-1.5"><span className="h-2.5 w-5 rounded-[2px] bg-hay/25" aria-hidden /> not for slaughter</span>
+        </p>
+        </>
       )}
     </Panel>
   )
@@ -388,8 +439,8 @@ export default function Dashboard() {
         </div>
       </header>
       {err && <p role="alert" className="mx-auto max-w-7xl px-5 pt-3 text-sm text-rust">{err}</p>}
-      <main id="main" className="mx-auto grid max-w-7xl gap-5 px-5 py-6 lg:grid-cols-[400px_1fr]">
-        <div className="lg:sticky lg:top-4 lg:self-start">
+      <main id="main" className="mx-auto grid max-w-7xl grid-cols-[minmax(0,1fr)] gap-5 px-5 py-6 lg:grid-cols-[400px_minmax(0,1fr)]">
+        <div className="min-w-0 lg:sticky lg:top-4 lg:self-start">
           <Phone compact />
           <p className="mt-3 text-center text-xs text-ink-2">This phone and the real Twilio number reach the same dialogue code. This herd is your own copy: other visitors can't see or reset it.</p>
           <div className="mt-4"><CallMe /></div>
