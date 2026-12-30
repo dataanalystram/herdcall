@@ -25,13 +25,14 @@ from fastapi.responses import FileResponse, JSONResponse, Response, StreamingRes
 from sqlalchemy import func, select, text
 
 from . import __version__
+from .auditpack import build_audit_pack
 from .bus import Bus
-from .db import Animal, Call, Event, Herd, Sms, Treatment, Turn, make_engine, make_sessionmaker
+from .db import Animal, Call, Event, Herd, ScheduledCall, Sms, Treatment, Turn, make_engine, make_sessionmaker
 from .llm import build_brain
 from .nlu import RuleBrain
 from .relay import RelaySession, SessionRegistry
 from .rules import TZ, calf_deadlines, medicines
-from .scheduler import dry_run_placer, live_placer
+from .scheduler import build_brief, dry_run_placer, live_placer, next_brief_at
 from .scheduler import loop as scheduler_loop
 from .seed import reset_demo
 from .service import active_withdrawals, due_items
@@ -322,8 +323,8 @@ def create_app(database_url: str | None = None, brain: Any = None, sim_brain: An
                                 for t in withdrawals],
                 "due": due,
                 "calls": [{"id": c.id, "channel": c.channel, "direction": c.direction, "outcome": c.outcome,
-                           "started_at": c.started_at.isoformat(),
-                           "ended_at": c.ended_at.isoformat() if c.ended_at else None} for c in calls],
+                           "started_at": _iso(c.started_at),
+                           "ended_at": _iso(c.ended_at)} for c in calls],
                 "latency": {"p50_ms": pct(0.5), "p95_ms": pct(0.95), "n": len(lat_sorted)},
                 "now": now.isoformat(),
             }
@@ -385,6 +386,32 @@ def create_app(database_url: str | None = None, brain: Any = None, sim_brain: An
         return {"tag_by": tag_by.isoformat(), "register_by": reg_by.isoformat(),
                 "basis": "S.I. No. 254/2023 + Reg. (EU) 2021/520 (tag ≤20 days); DAFM register ≤27 days; "
                          "register ≤7 days after tagging if sooner"}
+
+    @app.get("/api/audit-pack.pdf")
+    def audit_pack():
+        """Inspection-ready PDF: remedies register, withdrawal calendar, calf timeliness, revisions, sources."""
+        hid = herd_id()
+        now = datetime.now(TZ)
+        with Session() as s:
+            pdf = build_audit_pack(s, hid, now)
+        name = f"herdcall-audit-pack-{now:%Y-%m-%d}.pdf"
+        return Response(pdf, media_type="application/pdf",
+                        headers={"Content-Disposition": f'inline; filename="{name}"', "Cache-Control": "no-store"})
+
+    @app.get("/api/brief")
+    def brief_preview():
+        """What the 7am call will say today, and when the next one rings (Europe/Dublin)."""
+        hid = herd_id()
+        now = datetime.now(TZ)
+        with Session() as s:
+            herd = s.get(Herd, hid)
+            script = build_brief(s, herd, now)
+            last = s.scalars(select(ScheduledCall).where(ScheduledCall.herd_id == hid)
+                             .order_by(ScheduledCall.run_at.desc())).first()
+            return {"script": script, "brief_hour": herd.brief_hour,
+                    "next_at": next_brief_at(now, herd.brief_hour).isoformat(),
+                    "last": ({"run_at": _iso(last.run_at), "status": last.status} if last else None),
+                    "now": now.isoformat()}
 
     @app.post("/api/demo/reset")
     def demo_reset(request: Request):
@@ -448,10 +475,12 @@ def create_app(database_url: str | None = None, brain: Any = None, sim_brain: An
 
 
 def _iso(dt: datetime | None) -> str | None:
-    """SQLite drops tzinfo; stored values are Europe/Dublin wall time or UTC-aware."""
+    """Stored values come back UTC-aware (db.UTCDateTime); render on the farm's clock, Europe/Dublin."""
     if dt is None:
         return None
-    return (dt if dt.tzinfo else dt.replace(tzinfo=TZ)).astimezone(TZ).isoformat()
+    if dt.tzinfo is None:  # pragma: no cover - UTCDateTime never returns naive
+        raise ValueError("naive datetime from the database")
+    return dt.astimezone(TZ).isoformat()
 
 
 def _label(a: Animal | None) -> str:

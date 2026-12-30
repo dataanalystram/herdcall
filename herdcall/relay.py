@@ -26,6 +26,7 @@ import logging
 import os
 import re
 import time
+from datetime import datetime
 from typing import Any, Awaitable, Callable
 
 from sqlalchemy.orm import sessionmaker
@@ -33,6 +34,7 @@ from sqlalchemy.orm import sessionmaker
 from .bus import Bus
 from .db import Call, Herd, Turn, utcnow
 from .dialogue import Dialogue, Reply, ensure_call
+from .rules import TZ
 from .sms import SmsSender
 from .speech import for_tts, speech_seconds
 
@@ -209,7 +211,11 @@ class RelaySession:
         self.dialogue = Dialogue(self.Session, herd_id, self.call_id, self.brain, bus=self.bus, sms=self.sms,
                                  now=self.now, mode="brief" if brief else "log")
         if brief:
-            self.dialogue.brief_script = str(params.get("script", ""))[:900]
+            if self.channel == "simulator":
+                # never speak a script the browser supplied: build today's brief from the records
+                self.dialogue.brief_script = self._server_brief(herd_id)
+            else:
+                self.dialogue.brief_script = str(params.get("script", ""))[:900]
         if self.registry is not None:
             self.registry.add(self)
         greeting = self.dialogue.greeting()
@@ -239,6 +245,14 @@ class RelaySession:
         assert self.dialogue is not None
         again = self.dialogue.last_reply or "Go on."
         await self._speak(Reply(f"Sorry, the line dropped there. {again}"), time.perf_counter())
+
+    def _server_brief(self, herd_id: int) -> str:
+        from .scheduler import build_brief
+
+        with self.Session() as s:
+            herd = s.get(Herd, herd_id)
+            now = self.now() if self.now else datetime.now(TZ)
+            return build_brief(s, herd, now) if herd else ""
 
     def _herd_for(self, from_number: str, params: dict[str, Any]) -> int:
         with self.Session() as s:

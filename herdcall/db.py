@@ -19,10 +19,36 @@ from sqlalchemy import (
     event,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, sessionmaker
+from sqlalchemy.types import TypeDecorator
 
 
 def utcnow() -> datetime:
     return datetime.now(timezone.utc)
+
+
+class UTCDateTime(TypeDecorator):
+    """Timestamps are always stored as UTC and always come back timezone-aware (UTC).
+
+    SQLite has no timezone type and silently drops tzinfo, so an aware Europe/Dublin
+    value and an aware UTC value used to be stored as two different wall clocks.
+    Naive input is rejected so nothing ambiguous reaches the database. Render with
+    ``.astimezone(Europe/Dublin)`` at the edge.
+    """
+
+    impl = DateTime
+    cache_ok = True
+
+    def process_bind_param(self, value, dialect):
+        if value is None:
+            return None
+        if value.tzinfo is None:
+            raise ValueError("naive datetime: pass a timezone-aware value")
+        return value.astimezone(timezone.utc).replace(tzinfo=None)
+
+    def process_result_value(self, value, dialect):
+        if value is None:
+            return None
+        return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
 
 
 class Base(DeclarativeBase):
@@ -73,8 +99,8 @@ class Call(Base):
     from_number: Mapped[str] = mapped_column(String(32), default="")
     direction: Mapped[str] = mapped_column(String(10), default="inbound")
     channel: Mapped[str] = mapped_column(String(12), default="phone")  # phone | simulator
-    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
-    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    started_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    ended_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     outcome: Mapped[str] = mapped_column(String(40), default="")
     handoff: Mapped[dict | None] = mapped_column(JSON, nullable=True)
 
@@ -91,7 +117,7 @@ class Turn(Base):
     latency_ms: Mapped[float | None] = mapped_column(Float, nullable=True)
     nlu_ms: Mapped[float | None] = mapped_column(Float, nullable=True)
     brain: Mapped[str | None] = mapped_column(String(16), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
 
 
 class Event(Base):
@@ -103,14 +129,14 @@ class Event(Base):
     call_id: Mapped[int | None] = mapped_column(ForeignKey("calls.id"), nullable=True)
     kind: Mapped[str] = mapped_column(String(16))
     animal_id: Mapped[int | None] = mapped_column(ForeignKey("animals.id"), nullable=True)
-    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    occurred_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
     data: Mapped[dict] = mapped_column(JSON, default=dict)
     voided: Mapped[bool] = mapped_column(Boolean, default=False)
     seconds_to_record: Mapped[float | None] = mapped_column(Float, nullable=True)
     revision: Mapped[int] = mapped_column(Integer, default=1)
     supersedes_id: Mapped[int | None] = mapped_column(ForeignKey("events.id"), nullable=True)
     confirmed_via: Mapped[str] = mapped_column(String(10), default="speech")  # speech | dtmf | seed
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
 
 
 class Treatment(Base):
@@ -130,9 +156,9 @@ class Treatment(Base):
     product_name: Mapped[str] = mapped_column(String(120))
     licence: Mapped[str] = mapped_column(String(24))
     quantity_ml: Mapped[float] = mapped_column(Float)
-    administered_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))  # (a) first administration
+    administered_at: Mapped[datetime] = mapped_column(UTCDateTime())  # (a) first administration
     course_days: Mapped[int] = mapped_column(Integer, default=1)  # (i) duration of treatment
-    last_dose_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_dose_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     administered_by: Mapped[str] = mapped_column(String(80))
     prescribing_vet: Mapped[str] = mapped_column(String(80))  # (g)
     prescribing_vet_contact: Mapped[str] = mapped_column(String(80), default="")
@@ -142,7 +168,7 @@ class Treatment(Base):
     milk_withdrawal_hours: Mapped[int | None] = mapped_column(Integer, nullable=True)
     meat_clear_on: Mapped[date] = mapped_column(Date)
     milk_status: Mapped[str] = mapped_column(String(16))
-    milk_clear_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    milk_clear_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     basis: Mapped[str] = mapped_column(String(200))
     spc_url: Mapped[str] = mapped_column(String(300))
     voided: Mapped[bool] = mapped_column(Boolean, default=False)
@@ -158,19 +184,19 @@ class Sms(Base):
     segments: Mapped[int] = mapped_column(Integer)
     status: Mapped[str] = mapped_column(String(16))  # dry_run | sent | failed
     provider_sid: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
 
 
 class ScheduledCall(Base):
     __tablename__ = "scheduled_calls"
     id: Mapped[int] = mapped_column(primary_key=True)
     herd_id: Mapped[int] = mapped_column(ForeignKey("herds.id"), index=True)
-    run_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    run_at: Mapped[datetime] = mapped_column(UTCDateTime(), index=True)
     kind: Mapped[str] = mapped_column(String(16), default="brief")
     script: Mapped[str] = mapped_column(Text, default="")
     status: Mapped[str] = mapped_column(String(16), default="pending")  # pending placed dry_run failed
     provider_sid: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
 
 
 def make_engine(url: str | None = None):
