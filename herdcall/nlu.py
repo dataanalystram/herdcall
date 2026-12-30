@@ -18,12 +18,33 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from .numbers import NumberMatch, find_numbers
-from .rules import find_medicine
+from .rules import narrow, product_slot
 
 INTENTS = (
     "log_calving", "log_treatment", "provide", "correct", "undo", "query_status",
     "list_withdrawals", "list_due", "handoff", "goodbye", "confirm", "deny", "repeat", "unknown",
+    "snooze", "keypad", "help",
 )
+# "one" is a number only when it is clearly a cow number: "the brown one", "that one", "one of them" are not
+ONE_NOT_A_NUMBER = re.compile(
+    r"\b(?:the|that|this|a|an|which|other|another|same|each|every|no|any|some|old|young|big|small|little|"
+    r"wee|brown|black|red|white|grey|gray|blue|roan|dun|lame|sick|quiet|cross|bould|dry|first|last|new|"
+    r"right|wrong|good|bad|heavy|light|her|his|my|our|your)\s+one\b|\bone\s+(?:of|or two|more|day|time|thing)\b",
+    re.I)
+KEYPAD_RE = re.compile(r"\b(?:press(?:ed|ing)?|push(?:ed)?|hit|key(?:ed)?)\s+(one|two|1|2|star|hash|pound)\b", re.I)
+SNOOZE_RE = r"\b(snooze|later|in an hour|ring (me )?back|call (me )?back|not now|busy)\b"
+HELP_RE = (r"\b(who are you|what are you|what is this|what('s| is) this|what can you do|what do you do|help|"
+           r"how does (this|it) work|is this a (person|robot|machine))\b")
+TREAT_VERBS = r"\b(gave|give|given|giving|got|injected|jabbed|dosed|treated|tubed|sprayed|poured|put)\b"
+UNKNOWN_PRODUCT_RE = re.compile(
+    r"\b(?:some|a shot of|a jab of|a dose of|a bottle of|a tube of|tubes? of|a drop of|with|of)\s+"
+    r"([a-z][a-z-]{2,20}(?:\s+[a-z][a-z-]{1,12})?)", re.I)
+NOT_PRODUCT_WORDS = {
+    "her", "him", "it", "them", "the", "a", "an", "this", "that", "milk", "water", "meal", "nuts", "silage",
+    "hay", "calf", "cow", "cows", "heifer", "bull", "morning", "evening", "night", "today", "yesterday",
+    "mils", "ml", "mil", "stuff", "thing", "medicine", "antibiotic", "injection", "jab", "shot", "spray",
+    "tube", "dose", "bottle", "minerals", "my", "our", "his", "for", "and", "in", "on", "at",
+}
 YES_RE = (r"^\s*(yes|yeah|yea|yep|yup|aye|correct|right|grand|sound|perfect|go on|save( it)?|ok(ay)?|"
           r"that's right|thats right|that's correct|that is right|spot on|it is|confirm(ed)?)\b")
 NO_RE = r"^\s*(no|nope|nah|wrong|not right|change( it)?|that's wrong)\b"
@@ -71,6 +92,9 @@ class Context:
     herd_numbers: frozenset[int] = frozenset()
     owner_name: str = "you"
     vet_name: str = ""
+    product_options: tuple[str, ...] = ()  # HerdCall just asked "injection or spray?"
+    unknown_product: str = ""  # HerdCall just said it doesn't know this product
+    mode: str = "log"  # log | brief (the 7am call)
 
 
 def _clean(text: str) -> str:
@@ -79,6 +103,14 @@ def _clean(text: str) -> str:
 
 def _has(pattern: str, text: str) -> bool:
     return re.search(pattern, text, re.I) is not None
+
+
+def numbers_in(text: str) -> list[NumberMatch]:
+    """Numbers, minus the 'one' in 'the brown one' / 'that one' and the digit in 'press 1'."""
+    nums = find_numbers(text)
+    blocked: list[tuple[int, int]] = [m.span() for m in ONE_NOT_A_NUMBER.finditer(text)]
+    blocked += [m.span() for m in KEYPAD_RE.finditer(text)]
+    return [n for n in nums if not any(a <= n.start < b for a, b in blocked)]
 
 
 def _quantities(text: str, nums: list[NumberMatch]) -> list[NumberMatch]:
@@ -139,10 +171,20 @@ class RuleBrain:
         if not t:
             return [Intent("unknown")]
 
-        if _has(r"\b(say (that|it) again|repeat( that)?|what did you say|come again|pardon)\b", t):
+        key = KEYPAD_RE.search(t)
+        if key:
+            d = {"one": "1", "two": "2", "star": "*", "hash": "#", "pound": "#"}.get(key.group(1).lower(),
+                                                                                 key.group(1))
+            return [Intent("keypad", {"digit": d})]
+        if _has(r"\b(say (that|it) again|repeat( that| it)?|what did you say|come again|pardon|"
+                r"(tell|read) (me|it|that) again|once more)\b", t) or re.fullmatch(r"\s*(again|what)\W*", t):
             return [Intent("repeat")]
+        if ctx.mode == "brief" and _has(SNOOZE_RE, t):
+            return [Intent("snooze")]
+        if _has(r"\bsnooze\b", t):
+            return [Intent("snooze")]
         if "confirm" in ctx.pending and _has(YES_RE, t) and not _has(r"\b(no|not|actually|wait|but)\b", t) \
-                and not find_numbers(t) and find_medicine(t) is None and len(t.split()) <= 8:
+                and not numbers_in(t) and product_slot(t) is None and len(t.split()) <= 8:
             out = [Intent("confirm")]
             if _has(r"\b(bye|goodbye|that's all|thats all|that's it|that is all|all done)\b", t):
                 out.append(Intent("goodbye"))
@@ -155,9 +197,23 @@ class RuleBrain:
         if _has(r"\b(bye|goodbye|that's all|thats all|that's it|that is all|nothing else|no that's grand|all done)\b", t):
             return [Intent("goodbye")]
 
-        nums = find_numbers(text)
+        # answering "injection or spray?" / "save it as other?"
+        if ctx.product_options and "product" in ctx.pending:
+            picked = narrow(ctx.product_options, text)
+            if len(picked) == 1:
+                return [Intent("provide", {"product": picked[0]})]
+            if product_slot(text) is None and not numbers_in(text) and not _has(r"\bvet\b", t):
+                return [Intent("unknown")]  # the dialogue asks "injection or spray?" again
+        if ctx.unknown_product and "product" in ctx.pending and _has(r"\b(vet|doctor)\b", t):
+            return [Intent("handoff", {"to": "vet"})]
+        if ctx.unknown_product and "product" in ctx.pending and \
+                _has(r"\b(other|save it|record it|log it|keep it|write it|yes|yeah|go on|ok(ay)?|grand|do)\b", t) \
+                and not _has(r"\bvet\b", t):
+            return [Intent("provide", {"product": "other:" + ctx.unknown_product})]
+
+        nums = numbers_in(text)
         typed = _apply_self_corrections(text, nums)
-        med = find_medicine(text)
+        prod = product_slot(text)
         sex = next((v for k, v in SEX_WORDS.items() if re.search(rf"\b{k}\b", t)), None)
         # "heifer, not a bull" -> first sex mentioned is the right one
         if re.search(r"\bnot an? (bull|heifer)\b", t):
@@ -179,7 +235,11 @@ class RuleBrain:
         course = _course_days(t)
 
         # ---- queries
-        if _has(r"\b(clear to (sell|go|kill|slaughter|factory|mart)|clear for|ok to sell|okay to sell|can (she|he|it|\d+) go|still on withdrawal|is .* on withdrawal|withdrawal (on|for))\b", t) and animal is not None:
+        asks = _has(r"\b(when|can|is|are|will|what about|how long|how many days)\b", t) or t.rstrip().endswith("?")
+        if animal is not None and prod is None and quantity is None and (
+                _has(r"\b(clear to (sell|go|kill|slaughter|factory|mart)|clear for|ok to sell|okay to sell|can (she|he|it|\d+) go|still on withdrawal|is .* on withdrawal|withdrawal (on|for)|on withdrawal)\b", t)
+                or (asks and _has(r"\b(sell|clear|withdrawal|tank|milk (go|back|in)|milk|slaughter|factory|kill|mart|ship)\b", t)
+                    and not _has(r"\b(calved|calving|gave|given|injected|jabbed)\b", t))):
             return [Intent("query_status", {"animal": animal})]
         if _has(r"\b(what'?s|what is|who'?s|anything|which (cows?|animals?) (are|is))\b.*\bwithdrawal\b", t):
             return [Intent("list_withdrawals")]
@@ -189,7 +249,12 @@ class RuleBrain:
 
         intents: list[Intent] = []
         is_calving = _has(r"\b(calved|calving|had (a|her|the) calf|dropped (a|her) calf|gave birth)\b", t)
-        is_treat = med is not None or _has(r"\b(gave (her|him|it)|injected|jabbed|dosed|treated|tubed|poured|shot of)\b", t) \
+        unknown = None
+        if prod is None and _has(TREAT_VERBS, t):
+            unknown = _unknown_product_words(t)
+            if unknown:
+                prod = "?" + unknown
+        is_treat = prod is not None or _has(r"\b(gave (her|him|it)|injected|jabbed|dosed|treated|tubed|poured|shot of)\b", t) \
             or (quantity is not None and _has(r"\b(got|gave|given|give|had)\b", t))
         correction_cue = _has(r"^\s*(no|sorry|actually|it was|not)\b|\bnot an? \w+|\bit was an?\b", t)
 
@@ -197,10 +262,10 @@ class RuleBrain:
             intents.append(Intent("log_calving", _drop_none({
                 "dam": animal, "calf_sex": sex, "sire_breed": breed, "calving_ease": ease,
             })))
-        if is_treat and (med is not None or quantity is not None):
+        if is_treat and (prod is not None or quantity is not None):
             tr_animal = animal if not is_calving else "her"
             intents.append(Intent("log_treatment", _drop_none({
-                "animal": tr_animal, "product": med.id if med else _guess_product_words(t),
+                "animal": tr_animal, "product": prod if prod else _guess_product_words(t),
                 "quantity_ml": quantity, "course_days": course, **people,
             })))
         if intents:
@@ -215,8 +280,8 @@ class RuleBrain:
                 fields["sire_breed"] = breed
             if ease:
                 fields["calving_ease"] = ease
-            if med:
-                fields["product"] = med.id
+            if prod:
+                fields["product"] = prod
             if quantity is not None:
                 fields["quantity_ml"] = quantity
             if course:
@@ -240,8 +305,8 @@ class RuleBrain:
         elif "quantity_ml" in ctx.pending and "animal" in typed:
             provided.pop("animal", None)
             provided["quantity_ml"] = typed["animal"].value
-        if med:
-            provided["product"] = med.id
+        if prod:
+            provided["product"] = prod
         if course:
             provided["course_days"] = course
         if sex:
@@ -265,6 +330,10 @@ class RuleBrain:
             return [Intent("confirm")]
         if _has(NO_RE, t):
             return [Intent("deny")]
+        if _has(HELP_RE, t):
+            return [Intent("help")]
+        if ctx.mode == "brief" and _has(r"\b(ok(ay)?|right|grand|thanks|thank you|sound|will do)\b", t):
+            return [Intent("goodbye")]
         return [Intent("unknown")]
 
 
@@ -277,6 +346,19 @@ def _course_days(t: str) -> int | None:
         return None
     n = nums[0].as_int
     return n if 1 <= n <= 14 else None
+
+
+def _unknown_product_words(t: str) -> str | None:
+    """'gave 47 some Zactran' -> 'Zactran' (a product name HerdCall doesn't know)."""
+    for m in UNKNOWN_PRODUCT_RE.finditer(t):
+        words = []
+        for w in m.group(1).split():
+            if w in NOT_PRODUCT_WORDS or find_numbers(w) or w in ("mils", "ml"):
+                break
+            words.append(w)
+        if words:
+            return " ".join(w.capitalize() for w in words)
+    return None
 
 
 def _guess_product_words(t: str) -> str:

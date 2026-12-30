@@ -27,7 +27,16 @@ from .bus import Bus
 from .db import Animal, Call, Event, Herd, ScheduledCall, Sms, Treatment
 from .nlu import Context, Intent
 from .numbers import ordinal, say_number
-from .rules import TZ, calf_deadlines, compute_withdrawal, medicines, reminder_day, say_date, say_milking
+from .rules import (
+    TZ,
+    calf_deadlines,
+    compute_withdrawal,
+    medicines,
+    reminder_day,
+    say_date,
+    say_milking,
+    which_question,
+)
 from .service import active_withdrawals, due_items, find_animal, find_by_digits
 from .sms import SmsSender, format_receipt, segments
 
@@ -47,6 +56,9 @@ QUESTIONS = {
 }
 SEX_WORD = {"M": "bull", "F": "heifer"}
 CONFIRM_ASK = "Say yes or press 1 to save, or tell me what to change."
+HELP = ("I keep your herd's medicine and calving records. Tell me what you gave a cow and how many mils, "
+        "or that a cow calved, or ask when a cow's milk is clear.")
+OTHER_PREFIX = "other:"
 SLOT_KEYS = set(REQUIRED["calving"] + REQUIRED["treatment"]) | {"calving_ease", "course_days"}
 
 
@@ -96,6 +108,9 @@ class Dialogue:
         self.receipt_sent = False
         self.brief_script = ""
         self.last_reply = ""
+        self.product_options: tuple[str, ...] = ()
+        self.unknown_product = ""
+        self.go_on_count = 0  # consecutive bare "Go on." replies; capped at 1
         with self.Session() as s:
             herd = s.get(Herd, herd_id)
             if herd is None:
@@ -116,13 +131,17 @@ class Dialogue:
                        draft_kind=self.draft.kind if self.draft else None,
                        last_kind=(self.draft.kind if confirming and self.draft else self.last_kind),
                        focus_animal=self.focus, herd_numbers=self.herd_numbers,
-                       owner_name=self.owner, vet_name=self.vet_name)
+                       owner_name=self.owner, vet_name=self.vet_name,
+                       product_options=self.product_options if "product" in self.pending else (),
+                       unknown_product=self.unknown_product if "product" in self.pending else "",
+                       mode=self.mode)
 
     def _tool(self, name: str, **data: Any) -> None:
         self.bus.publish("tool", call_id=self.call_id, name=name, data=data)
 
     def greeting(self) -> str:
         if self.mode == "brief":
+            self.last_reply = self.brief_script
             return self.brief_script or "Morning. Nothing due today. Bye now."
         return (f"Hello {self.owner}, HerdCall here. I'm an AI and I'll write it down for you. "
                 "Tell me what happened.")
@@ -140,8 +159,26 @@ class Dialogue:
             if reply is not None:  # terminal (handoff / goodbye / dtmf prompt)
                 return self._remember(reply)
         parts.extend(self._advance())
-        text = " ".join(p for p in parts if p).strip() or "Go on."
+        text = " ".join(p for p in parts if p).strip()
+        if not text or text.endswith("Go on."):
+            text = self._go_on(text)
+        else:
+            self.go_on_count = 0
         return self._remember(Reply(text, expect_dtmf=self.state == "dtmf"))
+
+    def _go_on(self, text: str) -> str:
+        """At most one bare 'Go on.' in a row; after that, a guided question so the caller is never stuck."""
+        self.go_on_count += 1
+        if self.go_on_count <= 1:
+            return text or "Go on."
+        self.go_on_count = 0
+        head = text[: -len("Go on.")].strip() if text.endswith("Go on.") else text
+        if self.focus is not None:
+            guide = (f"What happened with {say_number(self.focus)}? Tell me what you gave her and how many mils, "
+                     f"or say she calved. Or ask me when her milk is clear.")
+        else:
+            guide = HELP
+        return f"{head} {guide}".strip()
 
     def _remember(self, reply: Reply) -> Reply:
         if reply.text:
@@ -260,6 +297,9 @@ class Dialogue:
             elif name == "correct":
                 parts.append("Nothing to fix yet.")
         elif name == "confirm":
+            if self.mode == "brief" and not self.draft and not confirming:
+                self.state = "ended"
+                return Reply("Grand. Bye now.", end=True)
             if confirming:
                 parts.extend(self._save(via=via))
             elif self.draft and "administered_by" in self.pending:
@@ -279,9 +319,32 @@ class Dialogue:
         elif name == "list_due":
             parts.append(self._due(int(slots.get("days", 7))))
         elif name == "repeat":
-            return Reply(self.last_reply or "I haven't said anything yet. Go on.")
+            if self.mode == "brief" and (not self.last_reply or not self.records and not self.draft):
+                return Reply(self.last_reply or self.brief_script or "Nothing is due today.")
+            return Reply(self.last_reply or "I haven't said anything yet. Tell me what happened.")
         elif name == "handoff":
             return self._handoff(slots.get("to", "vet"))
+        elif name == "keypad":
+            r = self.handle_dtmf(str(slots.get("digit", "")))
+            if r is not None:
+                return r
+            parts.append("Press it on the keypad, or just say it.")
+            return Reply(" ".join(parts))
+        elif name == "snooze":
+            if self.mode == "brief":
+                self._snooze()
+                self.state = "ended"
+                return Reply("Grand, I'll ring you again in an hour. Bye now.", end=True)
+            parts.append("Snooze is for the morning call. " + HELP)
+        elif name == "help":
+            if confirming:
+                parts.append(f"{HELP} Right now I'm waiting on you to check this {self.draft.kind}. {CONFIRM_ASK}")
+                return Reply(" ".join(parts))
+            if self.mode == "brief":
+                parts.append("I'm HerdCall, an AI that keeps your herd records. I rang with today's jobs. "
+                             "Say again to hear them, snooze to hear them in an hour, or tell me what happened.")
+                return Reply(" ".join(parts))
+            parts.append("I'm HerdCall, an AI that writes your herd records down. " + HELP)
         elif name == "goodbye":
             if self.draft:
                 missing = self.draft.missing()
@@ -298,7 +361,17 @@ class Dialogue:
                 return Reply(" ".join(parts))
             if self.pending and self.pending[0] in ("dam", "animal"):
                 return self._to_dtmf(self.pending[0], parts)
-            parts.append("Sorry, I didn't catch that. Say it again?")
+            if self.pending == ["product"] and self.product_options:
+                parts.append(f"Sorry. {which_question(self.product_options)}")
+                return Reply(" ".join(parts))
+            if self.pending and self.pending[0] in QUESTIONS:
+                parts.append(f"Sorry, I didn't get that. {QUESTIONS[self.pending[0]]}")
+                return Reply(" ".join(parts))
+            if self.mode == "brief":
+                parts.append("Sorry, I didn't get that. Say again to hear today's jobs, snooze for an hour, "
+                             "or tell me what happened.")
+                return Reply(" ".join(parts))
+            parts.append(f"Sorry, that's not something I can help with. {HELP}")
         return None
 
     def _ask_change(self) -> Reply:
@@ -351,16 +424,42 @@ class Dialogue:
             self.state = "dtmf"
             self.dtmf_slot = key
             self.pending = [key]
-            return [f"I've no {say_number(ref)} in the herd. Key the number in and press hash."]
+            return [f"I can't find number {say_number(ref)} in your herd. Say the number again, "
+                    "or key it in and press hash."]
         if ref is not None:
             self.focus = ref
         prod = d.slots.get("product")
+        if isinstance(prod, str) and prod.startswith("#"):
+            # a brand that comes in more than one form: ask, never guess (Engemycin injection vs spray)
+            d.slots.pop("product")
+            self.product_options = tuple(o for o in prod[1:].split("|") if o in medicines())
+            self.unknown_product = ""
+            self._tool("ask_product_form", options=list(self.product_options))
+            self.pending = ["product"]
+            self.state = "collect"
+            out.append(which_question(self.product_options))
+            return out
         if isinstance(prod, str) and prod.startswith("?"):
             d.slots.pop("product")
-            spoken = prod[1:].strip() or "that"
-            known = ", ".join(m.spoken for m in list(medicines().values())[:4])
-            out.append(f"I don't have {spoken} in my medicine list, so I won't guess a withdrawal. "
-                       f"Check the label, or tell me the product. I know {known} and a few more.")
+            spoken = prod[1:].strip()
+            if not spoken:
+                self.pending = ["product"]
+                self.state = "collect"
+                out.append("What was the medicine called?")
+                return out
+            self.unknown_product = spoken
+            self.product_options = ()
+            self._tool("unknown_product", spoken=spoken)
+            self.pending = ["product"]
+            self.state = "collect"
+            out.append(f"I don't have {spoken} on my label list, so I can't work out its withdrawal and I won't "
+                       "guess. Say save it, and I'll log it as other with the withdrawal left for you to fill in "
+                       "from the box. Or say vet, and I'll put you through. Or tell me the product again.")
+            return out
+        if isinstance(prod, str) and (prod in medicines() or prod.startswith(OTHER_PREFIX)):
+            self.product_options = ()
+            if not prod.startswith(OTHER_PREFIX):
+                self.unknown_product = ""
         if d.kind == "treatment" and all(d.slots.get(k) is not None for k in ("animal", "product", "quantity_ml")):
             # sensible defaults, always read back so the caller can correct them
             if not d.slots.get("administered_by"):
@@ -397,6 +496,8 @@ class Dialogue:
             self.bus.publish("draft", call_id=self.call_id, kind="calving", slots=dict(d.slots),
                              revision=d.revision, tag_by=tag_by.isoformat())
             return text
+        if str(d.slots["product"]).startswith(OTHER_PREFIX):
+            return self._readback_other(d)
         med = medicines()[d.slots["product"]]
         n = d.slots["animal"]
         course = int(d.slots.get("course_days") or 1)
@@ -418,12 +519,18 @@ class Dialogue:
         elif w.milk_status == "not_authorised" and in_milk:
             text += (f" Careful: {med.spoken} isn't authorised for cows giving milk for people."
                      " Ring your vet before her milk goes anywhere.")
+        elif w.milk_status == "dry_cow" and w.milk_clear_at:
+            text += (f" It's a dry cow tube: her milk stays out until {med.milk_hours} hours after she calves, "
+                     f"and not before {say_date(w.milk_clear_at.date(), today)} whatever happens."
+                     " Test it before it goes in the tank.")
         elif w.milk_status == "zero" and in_milk:
             text += " The label milk withdrawal is zero."
         if med.meat_days == 0:
             text += " The label meat withdrawal is zero days."
         else:
             text += f" No slaughter before {say_date(w.meat_clear_on, today)}."
+        if med.caveat and in_milk:
+            text += " " + med.caveat
         self._tool("compute_withdrawal", product=med.name, course_days=course,
                    meat_clear_on=w.meat_clear_on.isoformat(),
                    milk_clear_at=w.milk_clear_at.isoformat() if w.milk_clear_at else None, basis=w.basis,
@@ -431,6 +538,20 @@ class Dialogue:
         self.bus.publish("draft", call_id=self.call_id, kind="treatment", slots=dict(d.slots), revision=d.revision,
                          meat_clear_on=w.meat_clear_on.isoformat(),
                          milk_clear_at=w.milk_clear_at.isoformat() if w.milk_clear_at else None)
+        return text
+
+    def _readback_other(self, d: Draft) -> str:
+        name = str(d.slots["product"])[len(OTHER_PREFIX):]
+        qty = float(d.slots["quantity_ml"])
+        qty_s = say_number(int(qty)) if qty.is_integer() else f"{qty:g}"
+        who = "you" if d.slots["administered_by"] == self.owner else d.slots["administered_by"]
+        text = (f"{qty_s.capitalize()} mils of {name} for {say_number(d.slots['animal'])}, given by {who}, "
+                f"prescribed by {d.slots['vet']}. {name} isn't on my label list, so there's no withdrawal date: "
+                "the register will say check label. Keep her milk and her meat out of the food chain until "
+                "you've read the box.")
+        self._tool("compute_withdrawal", product=name, basis="not in the verified table: check label")
+        self.bus.publish("draft", call_id=self.call_id, kind="treatment", slots=dict(d.slots), revision=d.revision,
+                         meat_clear_on=None, milk_clear_at=None)
         return text
 
     # ------------------------------------------------------------------ persistence
@@ -467,6 +588,35 @@ class Dialogue:
                 out.append(f"Saved. I'll ring you on {say_date(reminder_day(tag_by), now.date())} "
                            "to remind you about the tag.")
                 self.focus = dam.mgmt_no
+            elif str(d.slots["product"]).startswith(OTHER_PREFIX):
+                name = str(d.slots["product"])[len(OTHER_PREFIX):][:80]
+                a = find_animal(s, self.herd_id, d.slots["animal"])
+                assert a is not None
+                course = int(d.slots.get("course_days") or 1)
+                data = {"animal": a.mgmt_no, "product": name, "medicine_id": "other",
+                        "quantity_ml": float(d.slots["quantity_ml"]), "administered_by": d.slots["administered_by"],
+                        "vet": d.slots["vet"], "course_days": course, "meat_withdrawal_days": None,
+                        "meat_clear_on": None, "milk_status": "check_label", "milk_withdrawal_hours": None,
+                        "milk_clear_at": None}
+                ev = Event(herd_id=self.herd_id, call_id=self.call_id, kind="treatment", animal_id=a.id,
+                           occurred_at=now, data=data, seconds_to_record=secs, revision=d.revision,
+                           supersedes_id=d.supersedes, confirmed_via=via)
+                s.add(ev)
+                s.flush()
+                s.add(Treatment(event_id=ev.id, herd_id=self.herd_id, animal_id=a.id, medicine_id="other",
+                                product_name=name, licence="", quantity_ml=data["quantity_ml"],
+                                administered_at=now, course_days=course, last_dose_at=None,
+                                administered_by=data["administered_by"], prescribing_vet=data["vet"],
+                                prescribing_vet_contact=self.vet_phone if data["vet"] == self.vet_name else "",
+                                supplier=self.supplier, meat_withdrawal_days=None, milk_withdrawal_hours=None,
+                                meat_clear_on=None, milk_status="check_label", milk_clear_at=None,
+                                basis="Not in HerdCall's verified label table: complete the withdrawal from the label",
+                                spc_url=""))
+                s.commit()
+                summary = {"kind": "treatment", **data, "event_id": ev.id, "revision": d.revision}
+                out.append("Saved, marked check label.")
+                self.focus = a.mgmt_no
+                self.unknown_product = ""
             else:
                 med = medicines()[d.slots["product"]]
                 a = find_animal(s, self.herd_id, d.slots["animal"])
@@ -521,7 +671,8 @@ class Dialogue:
             slots = {"dam": data["dam"], "calf_sex": data["calf_sex"], "sire_breed": data["sire_breed"],
                      "calving_ease": data.get("calving_ease")}
         else:
-            slots = {"animal": data["animal"], "product": data["medicine_id"], "quantity_ml": data["quantity_ml"],
+            prod = data["medicine_id"] if data["medicine_id"] != "other" else OTHER_PREFIX + data["product"]
+            slots = {"animal": data["animal"], "product": prod, "quantity_ml": data["quantity_ml"],
                      "administered_by": data["administered_by"], "vet": data["vet"],
                      "course_days": data.get("course_days", 1)}
         self.draft = Draft(kind, slots, supersedes=ev_id, revision=rev + 1)
@@ -571,7 +722,7 @@ class Dialogue:
         with self.Session() as s:
             a = find_animal(s, self.herd_id, n)
             if a is None:
-                return f"I've no {say_number(n)} in the herd."
+                return f"I can't find number {say_number(n)} in your herd."
             in_milk = a.dairy and a.lactating
             rows = [t for t in active_withdrawals(s, self.herd_id, now) if t.animal_id == a.id]
         self.focus = n
@@ -579,14 +730,26 @@ class Dialogue:
         if not rows:
             return (f"{say_number(n).capitalize()} has no withdrawal running in your records. "
                     "Check the label if she had anything I don't know about.")
+        unknown = [t for t in rows if t.milk_status == "check_label" or t.meat_clear_on is None]
+        if unknown:
+            return (f"{say_number(n).capitalize()} had {unknown[-1].product_name}, which isn't on my label list, "
+                    "so I can't give you a date. Check the box before her milk or meat goes anywhere.")
         latest = max(rows, key=lambda t: t.meat_clear_on)
         text = (f"No. {say_number(n).capitalize()} is on withdrawal from {latest.product_name.split(' ')[0]}. "
                 f"No slaughter before {say_date(latest.meat_clear_on, now.date())}.")
-        milk = [t for t in rows if t.milk_status == "withdrawal" and t.milk_clear_at]
+        milk = [t for t in rows if t.milk_status in ("withdrawal", "dry_cow") and t.milk_clear_at]
         if milk and in_milk:
             m = max(milk, key=lambda t: t.milk_clear_at)
-            text += (f" Her milk stays out until {say_milking(m.milk_clear_at, now.date())},"
-                     " and test it before it goes back in.")
+            if m.milk_status == "dry_cow":
+                text += (f" She's on a dry cow tube: milk stays out until four days after she calves, and not "
+                         f"before {say_date(m.milk_clear_at.astimezone(TZ).date(), now.date())}. Test it first.")
+            elif m.milk_clear_at > now:
+                text += (f" Her milk stays out until {say_milking(m.milk_clear_at, now.date())},"
+                         " and test it before it goes back in.")
+            else:
+                text += " Her label milk withdrawal is over; test her milk before it goes in the tank."
+        elif in_milk and any(t.milk_status == "not_authorised" for t in rows):
+            text += " That product isn't authorised for cows giving milk for people, so ask your vet about her milk."
         return text
 
     def _withdrawals(self) -> str:
@@ -597,7 +760,8 @@ class Dialogue:
             for t in rows[:5]:
                 a = s.get(Animal, t.animal_id)
                 who = say_number(a.mgmt_no) if a and a.mgmt_no is not None else "a calf"
-                labels.append(f"{who} until {say_date(t.meat_clear_on, now.date())}")
+                labels.append(f"{who}, check the label" if t.meat_clear_on is None
+                              else f"{who} until {say_date(t.meat_clear_on, now.date())}")
         self._tool("list_withdrawals", count=len(rows))
         if not rows:
             return "Nothing's on withdrawal in your records."
@@ -611,7 +775,7 @@ class Dialogue:
         if not items:
             return "Nothing due."
         verbs = {"tag": "tag", "register": "register", "milk_clear": "milk back, after a test, for",
-                 "meat_clear": "meat clear for"}
+                 "meat_clear": "meat clear for", "check_label": "fill in the label withdrawal for"}
         bits = [f"{verbs[i.kind]} {_spoken_label(i.label)} by {say_date(i.due, now.date())}" for i in items[:4]]
         return f"{say_number(len(items)).capitalize()} due: " + "; ".join(bits) + "."
 

@@ -170,6 +170,20 @@ class _Table:
         pdf.set_text_color(*INK)
 
 
+def _milk_cell(t: Treatment) -> str:
+    if t.milk_status == "not_authorised":
+        return "not authorised for lactating cows"
+    if t.milk_status == "zero":
+        return "0 h (zero)"
+    if t.milk_status == "check_label":
+        return "CHECK LABEL"
+    if t.milk_status == "dry_cow" and t.milk_clear_at:
+        return f"96 h after calving; not before {_local(t.milk_clear_at)}"
+    if t.milk_clear_at:
+        return f"{_local(t.milk_clear_at)} ({t.milk_withdrawal_hours} h)"
+    return t.milk_status
+
+
 def build_audit_pack(s: Session, herd_id: int, now: datetime) -> bytes:
     herd = s.get(Herd, herd_id)
     if herd is None:
@@ -193,8 +207,8 @@ def build_audit_pack(s: Session, herd_id: int, now: datetime) -> bytes:
     pdf.cell(0, 12, _t(herd.name), new_x="LMARGIN", new_y="NEXT")
     pdf.set_font("Helvetica", "", 11)
     current = [t for t in treatments if not t.voided]
-    on_wd = [t for t in current if t.meat_clear_on > today or
-             (t.milk_status == "withdrawal" and t.milk_clear_at and t.milk_clear_at > now)]
+    on_wd = [t for t in current if t.meat_clear_on is None or t.meat_clear_on > today or
+             (t.milk_status in ("withdrawal", "dry_cow") and t.milk_clear_at and t.milk_clear_at > now)]
     calves = [a for a in animals.values() if a.category == "calf" and a.status == "active"]
     facts = [
         ("Herd number", herd.herd_no), ("Herd owner", herd.owner_name), ("County", herd.county),
@@ -233,10 +247,8 @@ def build_audit_pack(s: Session, herd_id: int, now: datetime) -> bytes:
     rows, tones = [], []
     for t in current:
         ev = events.get(t.event_id)
-        milk = ("not authorised for lactating cows" if t.milk_status == "not_authorised" else
-                "0 h (zero)" if t.milk_status == "zero" else
-                f"{_local(t.milk_clear_at)} ({t.milk_withdrawal_hours} h)" if t.milk_clear_at else t.milk_status)
-        meat = f"{_d(t.meat_clear_on)} ({t.meat_withdrawal_days} d)"
+        milk = _milk_cell(t)
+        meat = f"{_d(t.meat_clear_on)} ({t.meat_withdrawal_days} d)" if t.meat_clear_on else "CHECK LABEL"
         sup_name = (t.supplier or "").split(",")[0]
         sup = " / ".join(x for x in (sup_name, t.evidence_of_acquisition) if x) or "TO COMPLETE"
         rows.append([_local(t.administered_at), _label(animals.get(t.animal_id)),
@@ -249,10 +261,13 @@ def build_audit_pack(s: Session, herd_id: int, now: datetime) -> bytes:
     # ---- 2 withdrawal calendar
     pdf.h2("2. Withdrawal calendar", f"Animals still inside a label withdrawal period on {_d(today)}.")
     cal_rows = []
-    for t in sorted(on_wd, key=lambda t: t.meat_clear_on):
-        milk = _local(t.milk_clear_at) if t.milk_status == "withdrawal" and t.milk_clear_at else "-"
+    for t in sorted(on_wd, key=lambda t: t.meat_clear_on or date.max):
+        if t.meat_clear_on is None:
+            cal_rows.append([_label(animals.get(t.animal_id)), t.product_name, "CHECK LABEL", "CHECK LABEL", "-"])
+            continue
+        milk = _milk_cell(t) if t.milk_status in ("withdrawal", "dry_cow") and t.milk_clear_at else "-"
         cal_rows.append([_label(animals.get(t.animal_id)), t.product_name, milk, _d(t.meat_clear_on),
-                         f"{(t.meat_clear_on - today).days} days"])
+                         f"{max(0, (t.meat_clear_on - today).days)} days"])
     pdf.table([("Animal", 14), ("Product", 18), ("Milk: label withdrawal ends", 18), ("Meat: clear for slaughter", 16),
                ("Meat days left", 10)], cal_rows or [["Nothing on withdrawal today.", "", "", "", ""]])
 

@@ -51,12 +51,13 @@ def test_leap_year_and_month_end():
 # ---- medicine table integrity (hand-checked against HPRA SPC 3.12)
 def test_table_has_spc_source_for_every_product():
     raw = json.loads(DATA.read_text())
-    assert len(raw["products"]) == len(medicines()) == 11
+    assert len(raw["products"]) == len(medicines()) >= 25
     for p in raw["products"]:
         assert p["spc_url"].startswith("https://"), p["id"]
         assert p["spc_text"], p["id"]
         assert p["licence"], p["id"]
-        assert p["milk"]["status"] in ("withdrawal", "not_authorised", "zero")
+        assert p["milk"]["status"] in ("withdrawal", "not_authorised", "zero", "dry_cow")
+        assert p["brand"] and p["form"] in ("injection", "spray", "pour_on", "tube", "bolus", "drench"), p["id"]
         if p["milk"]["status"] == "withdrawal":
             assert p["milk"]["hours"] and p["milk"]["hours"] > 0
 
@@ -64,8 +65,9 @@ def test_table_has_spc_source_for_every_product():
 @pytest.mark.parametrize("spoken,expected", [
     ("pen and strep", "pen_strep"), ("Pen & Strep", "pen_strep"), ("pro pen strep", "pro_penstrep"),
     ("alamycin three hundred", "alamycin_la_300"), ("alamycin 200", "alamycin_la_200"),
-    ("a synulox tube", "synulox_lc"), ("the blue spray", "engemycin_spray"), ("tetroxy", "tetroxy_la"),
-    ("closamectin pour on", "closamectin_pour_on"), ("betamox", "betamox_la"), ("noromectin", "noromectin_pour_on"),
+    ("a synulox tube", "synulox_lc"), ("the engemycin spray", "engemycin_spray"), ("tetroxy la", "tetroxy_la"),
+    ("closamectin pour on", "closamectin_pour_on"), ("betamox la", "betamox_la"),
+    ("noromectin pour on", "noromectin_pour_on"), ("a shot of engemycin", "engemycin_dd"),
 ])
 def test_medicine_matching(spoken, expected):
     assert find_medicine(f"I gave her {spoken} this morning").id == expected

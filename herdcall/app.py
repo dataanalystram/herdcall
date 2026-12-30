@@ -323,7 +323,8 @@ def create_app(database_url: str | None = None, brain: Any = None, sim_brain: An
                                     for c in ("cow", "heifer", "calf", "bull")}},
                 "events": [_event_json(e, by_id) for e in events],
                 "withdrawals": [{"animal": _label(by_id.get(t.animal_id)), "product": t.product_name,
-                                 "meat_clear_on": t.meat_clear_on.isoformat(), "milk_status": t.milk_status,
+                                 "meat_clear_on": t.meat_clear_on.isoformat() if t.meat_clear_on else None,
+                                 "milk_status": t.milk_status,
                                  "milk_clear_at": _iso(t.milk_clear_at)}
                                 for t in withdrawals],
                 "due": due,
@@ -352,7 +353,7 @@ def create_app(database_url: str | None = None, brain: Any = None, sim_brain: An
                 "administered_by": t.administered_by, "prescribing_vet": t.prescribing_vet,
                 "prescribing_vet_contact": t.prescribing_vet_contact,
                 "supplier": t.supplier or None, "evidence_of_acquisition": t.evidence_of_acquisition or None,
-                "meat_withdrawal_days": t.meat_withdrawal_days, "meat_withdrawal_ends": t.meat_clear_on.isoformat(),
+                "meat_withdrawal_days": t.meat_withdrawal_days, "meat_withdrawal_ends": t.meat_clear_on.isoformat() if t.meat_clear_on else None,
                 "milk_status": t.milk_status, "milk_withdrawal_hours": t.milk_withdrawal_hours,
                 "milk_withdrawal_ends": _iso(t.milk_clear_at),
                 "basis": t.basis, "spc_url": t.spc_url,
@@ -377,7 +378,9 @@ def create_app(database_url: str | None = None, brain: Any = None, sim_brain: An
     def medicine_table():
         return [{"id": m.id, "name": m.name, "spoken": m.spoken, "licence": m.licence, "kind": m.kind,
                  "meat_days": m.meat_days, "milk_status": m.milk_status, "milk_hours": m.milk_hours,
-                 "milk_milkings": m.milk_milkings, "spc_text": m.spc_text, "spc_url": m.spc_url}
+                 "milk_milkings": m.milk_milkings, "milk_min_days": m.milk_min_days, "brand": m.brand,
+                 "form": m.form, "basis_note": m.basis_note, "caveat": m.caveat,
+                 "spc_text": m.spc_text, "spc_url": m.spc_url}
                 for m in medicines().values()]
 
     @app.get("/api/rules/calf")

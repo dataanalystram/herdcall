@@ -28,7 +28,7 @@ def test_preflight_has_no_secrets(client):
     body = client.get("/api/preflight").json()
     text = json.dumps(body)
     assert "token" not in text.lower() or body["twilio_signature_validation"] is False
-    assert body["medicines"] == 11 and body["fallback"] == "rules"
+    assert body["medicines"] >= 25 and body["fallback"] == "rules"
 
 
 def test_voice_twiml(client):
@@ -165,7 +165,7 @@ def test_calf_rule_endpoint(client):
 
 def test_medicines_endpoint_cites_spc(client):
     meds = client.get("/api/medicines").json()
-    assert len(meds) == 11 and all(m["spc_url"].startswith("https://") for m in meds)
+    assert len(meds) >= 25 and all(m["spc_url"].startswith("https://") for m in meds)
 
 
 def test_security_headers_and_spa_fallback(client):

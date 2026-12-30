@@ -1,5 +1,5 @@
 {
-  "_about": "Cattle withdrawal periods hand-checked on 2026-12-30 against section 3.12 'Withdrawal periods' of each product's Irish SPC published by the HPRA (assets.hpra.ie). Only the cattle rows are used. HerdCall computes dates from this table in code; the language model never sees or invents a withdrawal period. If the label you hold differs, the label wins: re-check and update this file.",
+  "_about": "Cattle withdrawal periods hand-checked against section 3.12 'Withdrawal periods' (4.11 in older-format SPCs) of each product's SPC: the HPRA national SPC (assets.hpra.ie), or the EU Annex I for centrally authorised products (Metacam). Only the cattle rows are used; where the SPC gives different periods by route or regime, HerdCall stores the LONGEST and says so in basis_note. 'brand' + 'form' let HerdCall ask 'injection or spray?' instead of guessing when a brand comes in more than one form. HerdCall computes dates from this table in code; the language model never sees or invents a withdrawal period. If the label you hold differs, the label wins.",
   "verified_on": "2026-12-30",
   "products": [
     {
@@ -11,10 +11,22 @@
       "kind": "antibiotic injection",
       "pom": true,
       "meat_days": 28,
-      "milk": {"status": "withdrawal", "hours": 168, "milkings": 15},
+      "milk": {
+        "status": "withdrawal",
+        "hours": 168,
+        "milkings": 15
+      },
       "spc_text": "Cattle: Meat and offal: 28 days. Milk: 7 days. Milk may only be taken from the 15th milking with a twice daily milking programme.",
-      "aliases": ["tetroxy la", "tetroxy", "tetra oxy", "tet roxy", "tetroxie"],
-      "spc_url": "https://assets.hpra.ie/products/Animal/772/VPA22033_044_001_CRN00FGTW_06_09_2024_Nationalspc_11092024114307.pdf"
+      "aliases": [
+        "tetroxy la",
+        "tetroxy l a",
+        "tetroxy long acting",
+        "tetroxy two hundred",
+        "tetroxy 200"
+      ],
+      "spc_url": "https://assets.hpra.ie/products/Animal/772/VPA22033_044_001_CRN00FGTW_06_09_2024_Nationalspc_11092024114307.pdf",
+      "brand": "Tetroxy",
+      "form": "injection"
     },
     {
       "id": "alamycin_la_300",
@@ -25,10 +37,21 @@
       "kind": "antibiotic injection",
       "pom": true,
       "meat_days": 35,
-      "milk": {"status": "withdrawal", "hours": 240, "milkings": null},
+      "milk": {
+        "status": "withdrawal",
+        "hours": 240,
+        "milkings": null
+      },
       "spc_text": "Cattle: Meat and offal: 35 days. Milk: 10 days.",
-      "aliases": ["alamycin la 300", "alamycin 300", "alamycin three hundred", "alamycin"],
-      "spc_url": "https://assets.hpra.ie/products/Animal/2433/ie-spc-esvxxxxws070-mr-vpa22664-039-001-en_04122025160342.pdf"
+      "aliases": [
+        "alamycin la 300",
+        "alamycin 300",
+        "alamycin three hundred",
+        "alamycin la three hundred"
+      ],
+      "spc_url": "https://assets.hpra.ie/products/Animal/2433/ie-spc-esvxxxxws070-mr-vpa22664-039-001-en_04122025160342.pdf",
+      "brand": "Alamycin",
+      "form": "injection"
     },
     {
       "id": "alamycin_la_200",
@@ -39,10 +62,21 @@
       "kind": "antibiotic injection",
       "pom": true,
       "meat_days": 35,
-      "milk": {"status": "withdrawal", "hours": 192, "milkings": null},
+      "milk": {
+        "status": "withdrawal",
+        "hours": 192,
+        "milkings": null
+      },
       "spc_text": "Cattle: Meat and offal: 35 days. Milk: 8 days.",
-      "aliases": ["alamycin la 200", "alamycin 200", "alamycin two hundred"],
-      "spc_url": "https://assets.hpra.ie/products/Animal/2401/VPA22664-016-001-CRN00F025-29-05-2024-nationalspc_29052024155159.pdf"
+      "aliases": [
+        "alamycin la 200",
+        "alamycin 200",
+        "alamycin two hundred",
+        "alamycin la two hundred"
+      ],
+      "spc_url": "https://assets.hpra.ie/products/Animal/2401/VPA22664-016-001-CRN00F025-29-05-2024-nationalspc_29052024155159.pdf",
+      "brand": "Alamycin",
+      "form": "injection"
     },
     {
       "id": "betamox_la",
@@ -53,10 +87,22 @@
       "kind": "antibiotic injection",
       "pom": true,
       "meat_days": 39,
-      "milk": {"status": "withdrawal", "hours": 108, "milkings": null},
+      "milk": {
+        "status": "withdrawal",
+        "hours": 108,
+        "milkings": null
+      },
       "spc_text": "Cattle: Meat and offal: 39 days. Milk: 108 hours (4.5 days).",
-      "aliases": ["betamox la", "betamox", "beta mox", "better mox"],
-      "spc_url": "https://assets.hpra.ie/products/Animal/2391/VPA22664-010-001-CRN00F08Q-13-06-2024-nationalspc_19062024132205.pdf"
+      "aliases": [
+        "betamox la",
+        "betamox l a",
+        "betamox long acting",
+        "beta mox la",
+        "better mox la"
+      ],
+      "spc_url": "https://assets.hpra.ie/products/Animal/2391/VPA22664-010-001-CRN00F08Q-13-06-2024-nationalspc_19062024132205.pdf",
+      "brand": "Betamox",
+      "form": "injection"
     },
     {
       "id": "pen_strep",
@@ -67,10 +113,22 @@
       "kind": "antibiotic injection",
       "pom": true,
       "meat_days": 21,
-      "milk": {"status": "withdrawal", "hours": 48, "milkings": null},
+      "milk": {
+        "status": "withdrawal",
+        "hours": 48,
+        "milkings": null
+      },
       "spc_text": "Cattle: Milk: 48 hours. Meat and offal: 21 days.",
-      "aliases": ["pen and strep", "pen & strep", "pen n strep", "pen strep"],
-      "spc_url": "https://assets.hpra.ie/products/Animal/2390/VPA22664-009-001-CRN00F0CY-30-05-2024-nationalspc_05062024153431.pdf"
+      "aliases": [
+        "pen and strep",
+        "pen & strep",
+        "pen n strep",
+        "pen strep",
+        "pen an strep"
+      ],
+      "spc_url": "https://assets.hpra.ie/products/Animal/2390/VPA22664-009-001-CRN00F0CY-30-05-2024-nationalspc_05062024153431.pdf",
+      "brand": "Pen & Strep",
+      "form": "injection"
     },
     {
       "id": "pro_penstrep",
@@ -81,10 +139,20 @@
       "kind": "antibiotic injection",
       "pom": true,
       "meat_days": 21,
-      "milk": {"status": "withdrawal", "hours": 72, "milkings": null},
+      "milk": {
+        "status": "withdrawal",
+        "hours": 72,
+        "milkings": null
+      },
       "spc_text": "Cattle: Meat and offal: 21 days. Milk: 72 Hours.",
-      "aliases": ["pro penstrep", "pro pen strep", "propenstrep"],
-      "spc_url": "https://assets.hpra.ie/products/Animal/1049/ie-spc-600000064452-mr-vpa10555-007-001-en_10022025142121.pdf"
+      "aliases": [
+        "pro penstrep",
+        "pro pen strep",
+        "propenstrep"
+      ],
+      "spc_url": "https://assets.hpra.ie/products/Animal/1049/ie-spc-600000064452-mr-vpa10555-007-001-en_10022025142121.pdf",
+      "brand": "Pro Penstrep",
+      "form": "injection"
     },
     {
       "id": "synulox_lc",
@@ -95,10 +163,24 @@
       "kind": "mastitis tube",
       "pom": true,
       "meat_days": 7,
-      "milk": {"status": "withdrawal", "hours": 84, "milkings": 7},
+      "milk": {
+        "status": "withdrawal",
+        "hours": 84,
+        "milkings": 7
+      },
       "spc_text": "Meat and offal: 7 days. Milk: 84 hours. With cows milked twice daily, milk for human consumption may only be taken from the 7th milking after the last treatment.",
-      "aliases": ["synulox tubes", "synulox tube", "synulox lc", "synulox", "sinulox"],
-      "spc_url": "https://assets.hpra.ie/products/Animal/168/ie-spc-iev0605001-mr-vpa10387-073-001-en_26022026095142.pdf"
+      "aliases": [
+        "synulox tubes",
+        "synulox tube",
+        "synulox lc",
+        "synulox lactating cow",
+        "synulox lactating",
+        "sinulox tube",
+        "sinulox tubes"
+      ],
+      "spc_url": "https://assets.hpra.ie/products/Animal/168/ie-spc-iev0605001-mr-vpa10387-073-001-en_26022026095142.pdf",
+      "brand": "Synulox",
+      "form": "tube"
     },
     {
       "id": "noromectin_pour_on",
@@ -109,10 +191,20 @@
       "kind": "wormer pour-on",
       "pom": true,
       "meat_days": 28,
-      "milk": {"status": "not_authorised", "hours": null, "milkings": null},
+      "milk": {
+        "status": "not_authorised",
+        "hours": null,
+        "milkings": null
+      },
       "spc_text": "Meat and offal: 28 days. Not authorised for use in cattle producing milk for human consumption. Should not be used in non-lactating dairy cows including pregnant heifers within 60 days of calving.",
-      "aliases": ["noromectin pour on", "noromectin pour-on", "noromectin", "noro mectin"],
-      "spc_url": "https://assets.hpra.ie/products/Animal/2451/ie-spc-iev01051a020-mr-vpa22664-052-001-en_19052026103328.pdf"
+      "aliases": [
+        "noromectin pour on",
+        "noromectin pour-on",
+        "noro mectin pour on"
+      ],
+      "spc_url": "https://assets.hpra.ie/products/Animal/2451/ie-spc-iev01051a020-mr-vpa22664-052-001-en_19052026103328.pdf",
+      "brand": "Noromectin",
+      "form": "pour_on"
     },
     {
       "id": "ivomec_classic_pour_on",
@@ -123,10 +215,21 @@
       "kind": "wormer pour-on",
       "pom": true,
       "meat_days": 15,
-      "milk": {"status": "not_authorised", "hours": null, "milkings": null},
+      "milk": {
+        "status": "not_authorised",
+        "hours": null,
+        "milkings": null
+      },
       "spc_text": "Meat and offal: 15 days. Not authorised for use in animals producing milk for human consumption. Do not use in non-lactating dairy cows including pregnant heifers within 60 days of calving.",
-      "aliases": ["ivomec classic", "ivomec pour on", "ivomec", "ivo mec"],
-      "spc_url": "https://assets.hpra.ie/products/Animal/1515/ie-spc-600000064255-np-vpa10454-065-001-en_16042025113929.pdf"
+      "aliases": [
+        "ivomec classic pour on",
+        "ivomec pour on",
+        "ivomec pour-on",
+        "ivo mec pour on"
+      ],
+      "spc_url": "https://assets.hpra.ie/products/Animal/1515/ie-spc-600000064255-np-vpa10454-065-001-en_16042025113929.pdf",
+      "brand": "Ivomec",
+      "form": "pour_on"
     },
     {
       "id": "closamectin_pour_on",
@@ -137,10 +240,20 @@
       "kind": "wormer + flukicide pour-on",
       "pom": true,
       "meat_days": 58,
-      "milk": {"status": "not_authorised", "hours": null, "milkings": null},
+      "milk": {
+        "status": "not_authorised",
+        "hours": null,
+        "milkings": null
+      },
       "spc_text": "Meat and offal: 58 days. Not authorised for use in cattle producing milk for human consumption including during the dry period.",
-      "aliases": ["closamectin pour on", "closamectin", "closa mectin", "close a mectin"],
-      "spc_url": "https://assets.hpra.ie/products/Animal/2500/ie-spc-iev0611001a027-mr-vpa22664-088-001-en_10022025143823.pdf"
+      "aliases": [
+        "closamectin pour on",
+        "closamectin pour-on",
+        "close a mectin pour on"
+      ],
+      "spc_url": "https://assets.hpra.ie/products/Animal/2500/ie-spc-iev0611001a027-mr-vpa22664-088-001-en_10022025143823.pdf",
+      "brand": "Closamectin",
+      "form": "pour_on"
     },
     {
       "id": "engemycin_spray",
@@ -151,10 +264,546 @@
       "kind": "cutaneous spray",
       "pom": true,
       "meat_days": 0,
-      "milk": {"status": "zero", "hours": 0, "milkings": null},
+      "milk": {
+        "status": "zero",
+        "hours": 0,
+        "milkings": null
+      },
       "spc_text": "Cattle, sheep: Meat and offal: Zero days. Milk: Zero hours.",
-      "aliases": ["engemycin spray", "engemycin", "blue spray", "purple spray"],
-      "spc_url": "https://assets.hpra.ie/products/Animal/2370/VPA10996-212-001-CRN00DM58-19-12-2023-nationalspc_20122023164921.pdf"
+      "aliases": [
+        "engemycin spray",
+        "engemycin aerosol",
+        "engemycin can"
+      ],
+      "spc_url": "https://assets.hpra.ie/products/Animal/2370/VPA10996-212-001-CRN00DM58-19-12-2023-nationalspc_20122023164921.pdf",
+      "brand": "Engemycin",
+      "form": "spray"
+    },
+    {
+      "id": "engemycin_dd",
+      "name": "Engemycin DD 100 mg/ml Solution for injection",
+      "spoken": "Engemycin injection",
+      "licence": "VPA10996/071/001",
+      "active": "Oxytetracycline",
+      "kind": "antibiotic injection",
+      "pom": true,
+      "brand": "Engemycin",
+      "form": "injection",
+      "meat_days": 35,
+      "milk": {
+        "status": "withdrawal",
+        "hours": 96,
+        "milkings": null
+      },
+      "spc_text": "24 hourly dosage regime: Cattle: IM use: 35 days; IV use: 9 days. Milk: Cattle and sheep: 96 hours. Prolonged action dosage regime: Cattle: 21 days. Milk: The prolonged action dosage regime is not authorised for use in animals producing milk for human consumption.",
+      "caveat": "If she got the long-acting dose, that dose is not authorised for cows giving milk for people, so ring your vet.",
+      "basis_note": "HerdCall uses the longest cattle meat period (IM, 35 days) and the 96 h milk period of the 24-hourly regime.",
+      "aliases": [
+        "engemycin dd",
+        "engemycin d d",
+        "engemycin injection",
+        "engemycin jab",
+        "engemycin shot"
+      ],
+      "spc_url": "https://assets.hpra.ie/products/Animal/2241/ie-spc-dkvxxxxws013-mr-vpa10996-071-001-en_22072026112310.pdf"
+    },
+    {
+      "id": "alamycin_aerosol",
+      "name": "Alamycin Aerosol 3.2% w/v Cutaneous Spray, solution",
+      "spoken": "Alamycin spray",
+      "licence": "VPA22664/014/001",
+      "active": "Oxytetracycline hydrochloride",
+      "kind": "cutaneous spray",
+      "pom": true,
+      "brand": "Alamycin",
+      "form": "spray",
+      "meat_days": 0,
+      "milk": {
+        "status": "zero",
+        "hours": 0,
+        "milkings": null
+      },
+      "spc_text": "Meat and offal: Zero days. Milk: Zero hours.",
+      "aliases": [
+        "alamycin aerosol",
+        "alamycin spray",
+        "alamycin can"
+      ],
+      "spc_url": "https://assets.hpra.ie/products/Animal/2398/VPA22664-014-001-CRN00F04C-05-06-2024-nationalspc_07062024094926.pdf"
+    },
+    {
+      "id": "synulox_rtu",
+      "name": "Synulox Ready to Use Injection 140 mg/ml + 35 mg/ml suspension for injection",
+      "spoken": "Synulox injection",
+      "licence": "VPA10387/075/001",
+      "active": "Amoxicillin + clavulanic acid",
+      "kind": "antibiotic injection",
+      "pom": true,
+      "brand": "Synulox",
+      "form": "injection",
+      "meat_days": 42,
+      "milk": {
+        "status": "withdrawal",
+        "hours": 80,
+        "milkings": null
+      },
+      "spc_text": "Cattle (including combined therapy): Meat and offal: 42 days. Milk: 80 hours.",
+      "aliases": [
+        "synulox ready to use",
+        "synulox rtu",
+        "synulox r t u",
+        "synulox injection",
+        "synulox jab",
+        "synulox bottle"
+      ],
+      "spc_url": "https://assets.hpra.ie/products/Animal/171/ie-spc-600000064363-np-vpa10387-075-001-en_14042025150332.pdf"
+    },
+    {
+      "id": "synulox_bolus",
+      "name": "Synulox Bolus 500 mg film-coated tablet",
+      "spoken": "Synulox bolus",
+      "licence": "VPA10387/072/001",
+      "active": "Amoxicillin + clavulanic acid",
+      "kind": "oral bolus (calves)",
+      "pom": true,
+      "brand": "Synulox",
+      "form": "bolus",
+      "meat_days": 7,
+      "milk": {
+        "status": "not_authorised",
+        "hours": null,
+        "milkings": null
+      },
+      "spc_text": "Meat and offal: 7 days. (Calves; the SPC gives no milk withdrawal.)",
+      "aliases": [
+        "synulox bolus",
+        "synulox boluses",
+        "synulox tablet",
+        "synulox tablets"
+      ],
+      "spc_url": "https://assets.hpra.ie/products/Animal/167/ie-spc-600000064520-np-vpa10387072001-en_19092025104258.pdf"
+    },
+    {
+      "id": "noromectin_injection",
+      "name": "Noromectin 10 mg/ml Solution for Injection for Cattle and Pigs",
+      "spoken": "Noromectin injection",
+      "licence": "VPA22664/051/001",
+      "active": "Ivermectin",
+      "kind": "wormer injection",
+      "pom": true,
+      "brand": "Noromectin",
+      "form": "injection",
+      "meat_days": 49,
+      "milk": {
+        "status": "not_authorised",
+        "hours": null,
+        "milkings": null
+      },
+      "spc_text": "Cattle: Meat and offal: 49 days. Not authorised for use in animals producing milk for human consumption. Do not use in non-lactating dairy cows including pregnant dairy heifers within 60 days of calving.",
+      "aliases": [
+        "noromectin injection",
+        "noromectin jab",
+        "noromectin injectable",
+        "noromectin ten"
+      ],
+      "spc_url": "https://assets.hpra.ie/products/Animal/2450/ie-spc-iev01041a018-mr-vpa22664-051-001-en_18122024165127.pdf"
+    },
+    {
+      "id": "ivomec_classic_injection",
+      "name": "Ivomec Classic Injection for Cattle and Sheep 10 mg/ml",
+      "spoken": "Ivomec injection",
+      "licence": "VPA10454/064/001",
+      "active": "Ivermectin",
+      "kind": "wormer injection",
+      "pom": true,
+      "brand": "Ivomec",
+      "form": "injection",
+      "meat_days": 49,
+      "milk": {
+        "status": "not_authorised",
+        "hours": null,
+        "milkings": null
+      },
+      "spc_text": "Cattle: Meat and offal: 49 days. Milk: Do not use in lactating cows producing milk for human consumption. Do not use in non-lactating dairy cows including pregnant dairy heifers within 60 days of calving.",
+      "aliases": [
+        "ivomec classic injection",
+        "ivomec injection",
+        "ivomec jab",
+        "ivomec injectable"
+      ],
+      "spc_url": "https://assets.hpra.ie/products/Animal/1524/ie-spc-600000064248-np-vpa10454-064-001-en_19022025142933.pdf"
+    },
+    {
+      "id": "closamectin_injection",
+      "name": "Closamectin Solution for Injection for Cattle",
+      "spoken": "Closamectin injection",
+      "licence": "VPA22664/083/001",
+      "active": "Ivermectin + closantel",
+      "kind": "wormer + flukicide injection",
+      "pom": true,
+      "brand": "Closamectin",
+      "form": "injection",
+      "meat_days": 49,
+      "milk": {
+        "status": "not_authorised",
+        "hours": null,
+        "milkings": null
+      },
+      "spc_text": "Meat and offal: 49 days. Milk: Not authorised for use in cattle producing milk for human consumption including during the dry period.",
+      "aliases": [
+        "closamectin injection",
+        "closamectin jab",
+        "closamectin injectable"
+      ],
+      "spc_url": "https://assets.hpra.ie/products/Animal/2494/VPA22664_083_001-CRN00DMMC-10_06_2024-national_spc_27062024113713.pdf"
+    },
+    {
+      "id": "cobactan_25",
+      "name": "Cobactan 25 mg/ml suspension for injection for cattle and pigs",
+      "spoken": "Cobactan injection",
+      "licence": "VPA10996/104/001",
+      "active": "Cefquinome",
+      "kind": "antibiotic injection",
+      "pom": true,
+      "brand": "Cobactan",
+      "form": "injection",
+      "meat_days": 5,
+      "milk": {
+        "status": "withdrawal",
+        "hours": 24,
+        "milkings": null
+      },
+      "spc_text": "Cattle: Meat and offal: 5 days. Milk: 24 hours. Calves: Meat and offal: 4 days.",
+      "aliases": [
+        "cobactan 2.5",
+        "cobactan two point five",
+        "cobactan injection",
+        "cobactan jab",
+        "cobactan 25"
+      ],
+      "spc_url": "https://assets.hpra.ie/products/Animal/2267/ie-spc-600000064243-np-vpa10996-104-001-en_01052026092449.pdf"
+    },
+    {
+      "id": "cobactan_lc",
+      "name": "Cobactan LC 75 mg intramammary ointment for lactating cattle",
+      "spoken": "Cobactan tubes",
+      "licence": "VPA10996/105/001",
+      "active": "Cefquinome",
+      "kind": "mastitis tube",
+      "pom": true,
+      "brand": "Cobactan",
+      "form": "tube",
+      "meat_days": 4,
+      "milk": {
+        "status": "withdrawal",
+        "hours": 120,
+        "milkings": null
+      },
+      "spc_text": "Meat and offal: 4 days. Milk: 5 days (120 hours).",
+      "aliases": [
+        "cobactan lc",
+        "cobactan tube",
+        "cobactan tubes",
+        "cobactan lactating"
+      ],
+      "spc_url": "https://assets.hpra.ie/products/Animal/2268/VPA10996-105-001-CRN00F30Y-02-10-2024-nationalspc_02102024130818.pdf"
+    },
+    {
+      "id": "betamox_150",
+      "name": "Betamox 150 mg/ml Suspension for Injection",
+      "spoken": "Betamox",
+      "licence": "VPA22664/004/001",
+      "active": "Amoxicillin",
+      "kind": "antibiotic injection",
+      "pom": true,
+      "brand": "Betamox",
+      "form": "injection",
+      "meat_days": 18,
+      "milk": {
+        "status": "withdrawal",
+        "hours": 48,
+        "milkings": null
+      },
+      "spc_text": "Cattle: Meat and offal: 18 days. Milk: 48 hours.",
+      "aliases": [
+        "betamox 150",
+        "betamox one fifty",
+        "betamox ordinary",
+        "betamox short acting",
+        "plain betamox"
+      ],
+      "spc_url": "https://assets.hpra.ie/products/Animal/2383/VPA22664-004-001-CRN00F090-08-04-2024-nationalspc_11042024122357.pdf"
+    },
+    {
+      "id": "tetroxy_10",
+      "name": "Tetroxy 10% Solution for Injection for cattle, sheep and pigs",
+      "spoken": "Tetroxy ten percent",
+      "licence": "VPA22033/032/001",
+      "active": "Oxytetracycline hydrochloride",
+      "kind": "antibiotic injection",
+      "pom": true,
+      "brand": "Tetroxy",
+      "form": "injection",
+      "meat_days": 28,
+      "milk": {
+        "status": "withdrawal",
+        "hours": 96,
+        "milkings": 9
+      },
+      "spc_text": "(SPC section 4.11, older format) Milk for human consumption may be taken after 96 hours from the last treatment (that is, at the 9th milking in cows milked twice daily). Animals may be slaughtered for human consumption only after 28 days from the last treatment.",
+      "aliases": [
+        "tetroxy 10",
+        "tetroxy ten",
+        "tetroxy ten percent",
+        "tetroxy 10 percent",
+        "tetroxy one hundred"
+      ],
+      "spc_url": "https://assets.hpra.ie/products/Animal/1774/Licence_VPA22033-032-001_03052019143627.pdf"
+    },
+    {
+      "id": "ketofen",
+      "name": "Ketofen 100 mg/ml Solution for Injection",
+      "spoken": "Ketofen",
+      "licence": "VPA10815/051/001",
+      "active": "Ketoprofen",
+      "kind": "anti-inflammatory injection",
+      "pom": true,
+      "brand": "Ketofen",
+      "form": "injection",
+      "meat_days": 4,
+      "milk": {
+        "status": "zero",
+        "hours": 0,
+        "milkings": null
+      },
+      "spc_text": "Cattle: Meat and offal: following intravenous administration 1 day; following intramuscular administration 4 days. Milk: Zero days.",
+      "basis_note": "HerdCall uses the longer intramuscular meat period (4 days).",
+      "aliases": [
+        "ketofen",
+        "keto fen",
+        "ketofen ten percent"
+      ],
+      "spc_url": "https://assets.hpra.ie/products/Animal/1500/ie-spc-600000064221-np-vpa10815-051-001-en_24042026125916.pdf"
+    },
+    {
+      "id": "metacam_20",
+      "name": "Metacam 20 mg/ml solution for injection for cattle, pigs and horses",
+      "spoken": "Metacam",
+      "licence": "EU/2/97/004/027-029",
+      "active": "Meloxicam",
+      "kind": "anti-inflammatory injection",
+      "pom": true,
+      "brand": "Metacam",
+      "form": "injection",
+      "meat_days": 15,
+      "milk": {
+        "status": "withdrawal",
+        "hours": 120,
+        "milkings": null
+      },
+      "spc_text": "Cattle: Meat and offal: 15 days; Milk: 5 days.",
+      "basis_note": "Centrally authorised (EMA), so the SPC is the EU Annex I, not an HPRA national SPC. The 5 mg/ml calf strength has the same 15-day meat period.",
+      "aliases": [
+        "metacam",
+        "meta cam",
+        "metacam twenty",
+        "metacam 20"
+      ],
+      "spc_url": "https://ec.europa.eu/health/documents/community-register/2024/20241031164170/anx_164170_en.pdf"
+    },
+    {
+      "id": "orbenin_extra_dc",
+      "name": "Orbenin Extra Dry Cow 600 mg intramammary suspension",
+      "spoken": "Orbenin dry cow tubes",
+      "licence": "VPA10387/046/001",
+      "active": "Cloxacillin",
+      "kind": "dry cow tube",
+      "pom": true,
+      "brand": "Orbenin",
+      "form": "tube",
+      "meat_days": 28,
+      "milk": {
+        "status": "dry_cow",
+        "hours": 96,
+        "milkings": 8,
+        "min_days": 42
+      },
+      "spc_text": "Meat and offal: 28 days. Milk for human consumption may only be taken from 96 hours (that is, at the 8th milking in cows milked twice daily) after calving. If calving occurs before 42 days after last treatment, milk for human consumption may only be taken from 42 days plus 96 hours after the last treatment.",
+      "aliases": [
+        "orbenin extra dry cow",
+        "orbenin extra",
+        "orbenin dry cow",
+        "orbenin",
+        "orbenin tubes"
+      ],
+      "spc_url": "https://assets.hpra.ie/products/Animal/152/ie-spc-600000064362-np-vpa10387-046-001-en_03012025123610.pdf"
+    },
+    {
+      "id": "cepravin_dc",
+      "name": "Cepravin Dry Cow 250 mg intramammary suspension for cattle",
+      "spoken": "Cepravin dry cow tubes",
+      "licence": "VPA10996/224/001",
+      "active": "Cefalonium",
+      "kind": "dry cow tube",
+      "pom": true,
+      "brand": "Cepravin",
+      "form": "tube",
+      "meat_days": 21,
+      "milk": {
+        "status": "dry_cow",
+        "hours": 96,
+        "milkings": null,
+        "min_days": 54
+      },
+      "spc_text": "Meat and offal: 21 days. Milk: Milk for human consumption may only be taken 96 hours after calving. If calving occurs before 54 days after treatment, the absence of antibiotic should be confirmed by testing before the milk is used for human consumption. Milk for human consumption may be taken after 54 days plus 96 hours after treatment.",
+      "aliases": [
+        "cepravin dry cow",
+        "cepravin",
+        "cepravin tubes",
+        "sepravin"
+      ],
+      "spc_url": "https://assets.hpra.ie/products/Animal/444/ie-spc-ievxxxxws136-mr-vpa10996-224-001-en_24072025110304.pdf"
+    },
+    {
+      "id": "nuflor_300",
+      "name": "NUFLOR 300 mg/ml solution for injection for cattle and sheep",
+      "spoken": "Nuflor",
+      "licence": "VPA10996/268/001",
+      "active": "Florfenicol",
+      "kind": "antibiotic injection",
+      "pom": true,
+      "brand": "Nuflor",
+      "form": "injection",
+      "meat_days": 44,
+      "milk": {
+        "status": "not_authorised",
+        "hours": null,
+        "milkings": null
+      },
+      "spc_text": "Meat and offal: Cattle: IM use (20 mg/kg bodyweight, twice): 30 days. SC use (40 mg/kg bodyweight, once): 44 days. Milk: Not authorised for use in animals producing milk for human consumption including pregnant animals intended to produce milk for human consumption.",
+      "basis_note": "HerdCall uses the longer subcutaneous meat period (44 days).",
+      "aliases": [
+        "nuflor",
+        "new flor",
+        "nuflor 300",
+        "nuflor three hundred"
+      ],
+      "spc_url": "https://assets.hpra.ie/products/Animal/475/ie-spc-600000049570-mr-vpa10996-268-001-en_21032025134351.pdf"
+    },
+    {
+      "id": "dectomax_pour_on",
+      "name": "Dectomax 5 mg/ml Pour-On Solution for Cattle",
+      "spoken": "Dectomax pour-on",
+      "licence": "VPA10387/020/001",
+      "active": "Doramectin",
+      "kind": "wormer pour-on",
+      "pom": true,
+      "brand": "Dectomax",
+      "form": "pour_on",
+      "meat_days": 35,
+      "milk": {
+        "status": "not_authorised",
+        "hours": null,
+        "milkings": null
+      },
+      "spc_text": "Meat and offal: 35 days. Not authorised for use in animals producing milk for human consumption. Do not use in pregnant cows or heifers which are intended to produce milk for human consumption within 2 months of expected parturition.",
+      "aliases": [
+        "dectomax pour on",
+        "dectomax pour-on",
+        "decto max pour on"
+      ],
+      "spc_url": "https://assets.hpra.ie/products/Animal/143/VPA10387-020-001-CRN00DKGX-12-12-2023-nationalspc_26122023192816.pdf"
+    },
+    {
+      "id": "dectomax_injection",
+      "name": "Dectomax 10 mg/ml Solution for Injection for Cattle, Sheep and Pigs",
+      "spoken": "Dectomax injection",
+      "licence": "VPA10387/019/001",
+      "active": "Doramectin",
+      "kind": "wormer injection",
+      "pom": true,
+      "brand": "Dectomax",
+      "form": "injection",
+      "meat_days": 70,
+      "milk": {
+        "status": "not_authorised",
+        "hours": null,
+        "milkings": null
+      },
+      "spc_text": "Cattle: Meat and offal: 70 days. Not authorised for use in animals producing milk for human consumption. Do not use in pregnant cows or heifers which are intended to produce milk for human consumption within 2 months of expected parturition.",
+      "aliases": [
+        "dectomax injection",
+        "dectomax jab",
+        "dectomax injectable"
+      ],
+      "spc_url": "https://assets.hpra.ie/products/Animal/142/VPA10387-019-001-CRN00DKJK-22-12-2023-national_spc_08012024144748.pdf"
     }
-  ]
+  ],
+  "brands": {
+    "Tetroxy": [
+      "tetroxy",
+      "tetra oxy",
+      "tet roxy",
+      "tetroxie"
+    ],
+    "Alamycin": [
+      "alamycin",
+      "ala mycin",
+      "allamycin"
+    ],
+    "Betamox": [
+      "betamox",
+      "beta mox",
+      "better mox"
+    ],
+    "Pen & Strep": [],
+    "Pro Penstrep": [],
+    "Synulox": [
+      "synulox",
+      "sinulox",
+      "sinu lox"
+    ],
+    "Noromectin": [
+      "noromectin",
+      "noro mectin"
+    ],
+    "Ivomec": [
+      "ivomec",
+      "ivo mec"
+    ],
+    "Closamectin": [
+      "closamectin",
+      "closa mectin",
+      "close a mectin"
+    ],
+    "Engemycin": [
+      "engemycin",
+      "enge mycin",
+      "engymycin",
+      "engamycin"
+    ],
+    "Cobactan": [
+      "cobactan",
+      "co bactan"
+    ],
+    "Ketofen": [],
+    "Metacam": [],
+    "Orbenin": [],
+    "Cepravin": [],
+    "Nuflor": [],
+    "Dectomax": [
+      "dectomax",
+      "decto max"
+    ]
+  },
+  "generic_aliases": {
+    "blue spray": [
+      "engemycin_spray",
+      "alamycin_aerosol"
+    ],
+    "purple spray": [
+      "engemycin_spray",
+      "alamycin_aerosol"
+    ]
+  }
 }

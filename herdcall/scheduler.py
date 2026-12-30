@@ -65,7 +65,7 @@ def build_brief(s: Session, herd: Herd, now: datetime) -> str:
         return ""
     noun = "job" if len(jobs) == 1 else "jobs"
     return (f"Morning {herd.owner_name}, HerdCall here with {say_number(len(jobs))} {noun} today: "
-            f"{'; '.join(jobs[:5])}. Press 1 to hear that again, 2 to snooze for an hour, or just talk to me.")
+            f"{'; '.join(jobs[:5])}. Say again or press 1 to hear that again, say snooze or press 2 to snooze for an hour, or just talk to me.")
 
 
 async def run_due(Session: sessionmaker, now: datetime, placer: Placer, bus: Bus | None = None) -> list[int]:

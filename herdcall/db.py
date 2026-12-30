@@ -164,10 +164,10 @@ class Treatment(Base):
     prescribing_vet_contact: Mapped[str] = mapped_column(String(80), default="")
     supplier: Mapped[str] = mapped_column(String(160), default="")  # (d) blank = to complete
     evidence_of_acquisition: Mapped[str] = mapped_column(String(160), default="")  # (e) blank = to complete
-    meat_withdrawal_days: Mapped[int] = mapped_column(Integer, default=0)  # (h) even if zero
+    meat_withdrawal_days: Mapped[int | None] = mapped_column(Integer, nullable=True, default=0)  # (h) even if zero; None = check label
     milk_withdrawal_hours: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    meat_clear_on: Mapped[date] = mapped_column(Date)
-    milk_status: Mapped[str] = mapped_column(String(16))
+    meat_clear_on: Mapped[date | None] = mapped_column(Date, nullable=True)  # None: product not in the table
+    milk_status: Mapped[str] = mapped_column(String(16))  # withdrawal | zero | not_authorised | dry_cow | check_label
     milk_clear_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     basis: Mapped[str] = mapped_column(String(200))
     spc_url: Mapped[str] = mapped_column(String(300))

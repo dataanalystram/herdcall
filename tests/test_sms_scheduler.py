@@ -42,7 +42,7 @@ def test_brief_script(Session):
         herd = s.get(Herd, 1)
         text = build_brief(s, herd, NOW)
     assert text.startswith("Morning Ram, HerdCall here with")
-    assert "Press 1 to hear that again, 2 to snooze" in text
+    assert "press 1 to hear that again" in text and "say snooze" in text
     assert "safe" not in text.lower()
 
 

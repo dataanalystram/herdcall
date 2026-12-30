@@ -23,7 +23,7 @@ import httpx
 
 from .nlu import INTENTS, Context, Intent, RuleBrain
 from .numbers import find_numbers
-from .rules import find_medicine, medicines
+from .rules import medicines, product_slot
 
 log = logging.getLogger("herdcall.llm")
 
@@ -63,6 +63,9 @@ TOOLS: list[dict[str, Any]] = [
     {"name": "confirm", "description": "Yes / that's right / save it (answer to a read-back).", "parameters": {"type": "object", "properties": {}}},
     {"name": "repeat", "description": "Caller asks HerdCall to say that again.", "parameters": {"type": "object", "properties": {}}},
     {"name": "deny", "description": "No (without a correction).", "parameters": {"type": "object", "properties": {}}},
+    {"name": "snooze", "description": "On the morning call: ring back later / snooze it.", "parameters": {"type": "object", "properties": {}}},
+    {"name": "keypad", "description": "Caller SAYS a keypad instruction like 'press one' (never a cow number).", "parameters": {"type": "object", "properties": {"digit": {"type": "string", "enum": ["1", "2", "*", "#"]}}, "required": ["digit"]}},
+    {"name": "help", "description": "Caller asks who/what HerdCall is or what it can do.", "parameters": {"type": "object", "properties": {}}},
 ]
 
 SYSTEM = (
@@ -72,6 +75,9 @@ SYSTEM = (
     "'Bit of a pull' means assisted. Use the corrected value when the farmer corrects themselves. "
     "When pending_questions is ['confirm'], HerdCall just read a record back: 'yes'/'grand'/'go on' is confirm, "
     "'no' alone is deny, and 'no, thirty' is correct with only the changed field. "
+    "'The brown one', 'that one' are NOT cow numbers: leave animal out. 'Press one' is the keypad tool, not cow 1. "
+    "Questions like 'when can I sell 44's milk' are query_status. Off-topic chat (weather, sport): call no tool. "
+    "Pass the product name exactly as spoken including any form word (injection, spray, pour-on, tube). "
     "If nothing fits, call no tool."
 )
 
@@ -126,12 +132,16 @@ class LLMBrain:
                 args = json.loads(fn.get("arguments") or "{}")
             except json.JSONDecodeError:
                 args = {}
-            intents.append(Intent(name, normalise_slots(args if isinstance(args, dict) else {})))
+            intents.append(Intent(name, normalise_slots(args if isinstance(args, dict) else {}, utterance)))
         return intents or [Intent("unknown")]
 
 
-def normalise_slots(args: dict[str, Any]) -> dict[str, Any]:
-    """Coerce model output into the same shapes the rule parser produces."""
+def normalise_slots(args: dict[str, Any], utterance: str = "") -> dict[str, Any]:
+    """Coerce model output into the same shapes the rule parser produces.
+
+    The product the model names is re-resolved in code against the farmer's own words, so a model that
+    says "Engemycin" when the farmer said "a shot" still gets the injection, and a brand in several forms
+    with no form word becomes a question ("#id1|id2"), never a guess."""
     out: dict[str, Any] = {}
     for k, v in args.items():
         if v in (None, "", "unknown"):
@@ -154,8 +164,8 @@ def normalise_slots(args: dict[str, Any]) -> dict[str, Any]:
                 if nums:
                     out[k] = nums[0].value
         elif k == "product":
-            med = find_medicine(str(v))
-            out[k] = med.id if med else "?" + str(v)[:40]
+            slot = product_slot(str(v), utterance)
+            out[k] = slot if slot else "?" + str(v)[:40]
         elif k == "calf_sex":
             s = str(v).upper()[:1]
             if s in ("M", "F"):

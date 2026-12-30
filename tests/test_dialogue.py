@@ -116,13 +116,13 @@ async def test_defaults_are_read_back(dialogue):
 
 async def test_unknown_medicine_not_guessed(dialogue, Session):
     r = await say(dialogue, "fifty-two got ten mils of draxxin")
-    assert "won't guess a withdrawal" in r.text and dialogue.state == "collect"
+    assert "won't guess" in r.text and "Draxxin" in r.text and dialogue.state == "collect"
     assert saved(Session) == []
 
 
 async def test_unknown_animal_goes_to_keypad(dialogue):
-    r = await say(dialogue, "twenty-nine got ten mils of betamox")
-    assert "no twenty-nine in the herd" in r.text and dialogue.state == "dtmf"
+    r = await say(dialogue, "twenty-nine got ten mils of betamox la")
+    assert "can't find number twenty-nine" in r.text and dialogue.state == "dtmf"
     for k in "52":
         assert dialogue.handle_dtmf(k) is None
     r = dialogue.handle_dtmf("#")

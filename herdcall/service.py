@@ -58,10 +58,13 @@ def active_withdrawals(s: Session, herd_id: int, now: datetime) -> list[Treatmen
     rows = s.scalars(select(Treatment).where(Treatment.herd_id == herd_id, Treatment.voided.is_(False))).all()
     out = []
     for t in rows:
-        milk_open = t.milk_status == "withdrawal" and t.milk_clear_at and _aware(t.milk_clear_at) > now
+        if t.meat_clear_on is None or t.milk_status == "check_label":
+            out.append(t)  # product not in the verified table: open until the farmer completes it from the label
+            continue
+        milk_open = t.milk_status in ("withdrawal", "dry_cow") and t.milk_clear_at and _aware(t.milk_clear_at) > now
         if t.meat_clear_on > today or milk_open:
             out.append(t)
-    return sorted(out, key=lambda t: t.meat_clear_on)
+    return sorted(out, key=lambda t: t.meat_clear_on or date.max)
 
 
 def _aware(dt: datetime) -> datetime:
@@ -86,10 +89,14 @@ def due_items(s: Session, herd_id: int, now: datetime, days: int = 14) -> list[D
     for t in active_withdrawals(s, herd_id, now):
         a = dams.get(t.animal_id)
         label = animal_label(a) if a else str(t.animal_id)
-        if t.milk_status == "withdrawal" and t.milk_clear_at and _aware(t.milk_clear_at).date() <= horizon \
+        if t.milk_status in ("withdrawal", "dry_cow") and t.milk_clear_at and _aware(t.milk_clear_at).date() <= horizon \
                 and _aware(t.milk_clear_at) > now:
             out.append(Due("milk_clear", _aware(t.milk_clear_at).astimezone(TZ).date(), t.animal_id, label,
                            f"Label milk withdrawal ends {_aware(t.milk_clear_at).astimezone(TZ):%a %H:%M}; test before tank ({t.product_name})"))
+        if t.meat_clear_on is None:
+            out.append(Due("check_label", today, t.animal_id, label,
+                           f"{t.product_name}: not in HerdCall's label table; fill in the withdrawal from the box"))
+            continue
         if today < t.meat_clear_on <= horizon:
             out.append(Due("meat_clear", t.meat_clear_on, t.animal_id, label,
                            f"Clear for slaughter ({t.product_name})"))

@@ -69,11 +69,15 @@ def format_receipt(records: list[dict[str, Any]], when: datetime, herd_no: str =
             milk = ""
             if r["milk_status"] == "withdrawal" and r.get("milk_clear_at"):
                 milk = f" Milk OUT until {_dt(r['milk_clear_at'])}."
+            elif r["milk_status"] == "dry_cow" and r.get("milk_clear_at"):
+                milk = f" Dry cow: milk OUT till 96h after calving, not before {_d(r['milk_clear_at'])}."
             elif r["milk_status"] == "not_authorised":
                 milk = " Not for cows in milk."
+            meat = (f"Meat clear {_d(r['meat_clear_on'])}." if r.get("meat_clear_on")
+                    else "CHECK LABEL: not in HerdCall's table, no withdrawal date.")
             lines.append(
                 f"REMEDY #{r['animal']}: {r['product']} {qty}, by {r['administered_by']}, vet {r['vet']}.{milk} "
-                f"Meat clear {_d(r['meat_clear_on'])}."
+                f"{meat}"
             )
         elif r["kind"] == "voided":
             lines.append(f"VOIDED: {r['what']}")

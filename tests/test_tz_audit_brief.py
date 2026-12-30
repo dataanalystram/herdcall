@@ -96,7 +96,7 @@ def test_brief_preview(client):
     assert b["brief_hour"] == 7
     assert "T07:00:00" in b["next_at"]
     assert b["script"].startswith("Morning") or b["script"] == ""
-    assert "Press 1" in b["script"] or b["script"] == ""
+    assert "press 1" in b["script"] or b["script"] == ""
 
 
 def test_simulated_brief_call_ignores_client_script(client):
