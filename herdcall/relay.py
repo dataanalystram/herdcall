@@ -153,6 +153,7 @@ class RelaySession:
         self.finalized = False
         self.reconnects = 0
         self.latencies: list[float] = []
+        self.speech_ends_at = 0.0  # monotonic time the caller is estimated to finish hearing HerdCall
         self.sent: list[dict[str, Any]] = []  # outbound log, for tests and the protocol inspector
 
     async def send(self, msg: dict[str, Any]) -> None:
@@ -314,6 +315,7 @@ class RelaySession:
         heard = str(msg.get("utteranceUntilInterrupt") or "")[:MAX_PROMPT_CHARS]
         await self._cancel_speaking()
         self._disarm_silence()
+        self.speech_ends_at = time.monotonic()  # the caller talked over it: TTS stopped
         if self.last_agent_turn_id:
             with self.Session() as s:
                 t = s.get(Turn, self.last_agent_turn_id)
@@ -367,7 +369,13 @@ class RelaySession:
         self._disarm_silence()
         if self.ended or stage > 3:
             return
-        wait = speech_seconds(just_said) + self.silence_gaps[stage - 1]
+        # the gap starts when the caller has *heard* the reply (estimated TTS end), never at the first token,
+        # and a keypad press mid read-back does not restart the clock from zero
+        now = time.monotonic()
+        if just_said:
+            self.speech_ends_at = max(self.speech_ends_at, now) + speech_seconds(just_said) \
+                + self.token_delay_s * max(0, len(chunk_tokens(just_said)) - 1)
+        wait = max(0.0, self.speech_ends_at - now) + self.silence_gaps[stage - 1]
         self.silence_task = asyncio.create_task(self._silence_after(wait, stage))
 
     def _disarm_silence(self) -> None:
@@ -392,6 +400,7 @@ class RelaySession:
     # ------------------------------------------------------------------ speaking
     async def _speak(self, reply: Reply, t0: float, silence_stage: int = 0) -> None:
         if reply.text:
+            self.speech_ends_at = time.monotonic()  # a new reply replaces whatever was playing
             spoken = for_tts(reply.text)
             tokens = chunk_tokens(spoken)
             await self.send({"type": "text", "token": tokens[0], "last": len(tokens) == 1,
@@ -401,8 +410,11 @@ class RelaySession:
                 self.latencies.append(latency)
             brain = getattr(self.brain, "last_used", getattr(self.brain, "name", None))
             nlu_ms = getattr(self.brain, "last_ms", None)
+            # silence nudges are not replies to the caller: they never count in latency stats
             self.last_agent_turn_id = self._turn(
-                "agent", spoken, latency_ms=round(latency, 2), nlu_ms=nlu_ms, brain=brain)
+                "agent", spoken, latency_ms=None if silence_stage else round(latency, 2),
+                nlu_ms=None if silence_stage else nlu_ms, brain="silence" if silence_stage else brain,
+                via="silence" if silence_stage else "speech")
             if not silence_stage:
                 self.bus.publish("latency", call_id=self.call_id, turn_ms=round(latency, 1),
                                  nlu_ms=round(nlu_ms, 1) if isinstance(nlu_ms, (int, float)) else None, brain=brain)
@@ -413,7 +425,7 @@ class RelaySession:
         if reply.end:
             await self._end(reply)
         elif reply.text:
-            self._arm_silence(reply.text, stage=silence_stage + 1 if silence_stage else 1)
+            self._arm_silence(spoken, stage=silence_stage + 1 if silence_stage else 1)
 
     async def _stream_rest(self, tokens: list[str]) -> None:
         for i, tok in enumerate(tokens):

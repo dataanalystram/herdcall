@@ -21,7 +21,9 @@ _RULES: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"\bSMS\b"), "text"),
 ]
 _NUMTOK = re.compile(r"(?<![\w])\d+(?:[.,:]\d+)*(?![\w])")
-_WORDS_PER_SECOND = 2.6  # typical conversational TTS rate
+_WORDS_PER_SECOND = 2.4  # conversational neural TTS (Amazon Niamh en-IE) is ~140-150 words/min
+_SENTENCE_PAUSE_S = 0.35  # TTS pauses at each full stop / question mark
+_TTS_START_S = 0.8  # first audio arrives a little after the first token is sent
 
 
 def for_tts(text: str) -> str:
@@ -42,4 +44,7 @@ def _speak_number(m: re.Match[str]) -> str:
 def speech_seconds(text: str) -> float:
     """Rough time the caller needs to hear ``text`` (used by the silence timer)."""
     words = len(text.split())
-    return words / _WORDS_PER_SECOND
+    if not words:
+        return 0.0
+    sentences = len(re.findall(r"[.?!](?:\s|$)", text)) or 1
+    return _TTS_START_S + words / _WORDS_PER_SECOND + sentences * _SENTENCE_PAUSE_S
