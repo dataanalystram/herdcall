@@ -10,7 +10,7 @@ from typing import Any
 
 import httpx
 
-from .rules import TZ
+from .rules import TZ, quantity_text
 
 log = logging.getLogger("herdcall.sms")
 
@@ -65,7 +65,7 @@ def format_receipt(records: list[dict[str, Any]], when: datetime, herd_no: str =
                 f"Tag by {_d(r['tag_by'])}, register by {_d(r['register_by'])}."
             )
         elif r["kind"] == "treatment":
-            qty = f"{r['quantity_ml']:g}ml"
+            qty = quantity_text(r.get("quantity_ml"), r.get("unit")).replace(" ml", "ml")
             milk = ""
             if r["milk_status"] == "withdrawal" and r.get("milk_clear_at"):
                 milk = f" Milk OUT until {_dt(r['milk_clear_at'])}."

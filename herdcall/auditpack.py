@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 
 from . import __version__
 from .db import Animal, Event, Herd, Treatment
-from .rules import TZ, calf_deadlines
+from .rules import TZ, calf_deadlines, quantity_text
 
 INK = (30, 38, 32)
 INK2 = (74, 84, 72)
@@ -231,7 +231,8 @@ def build_audit_pack(s: Session, herd_id: int, now: datetime) -> bytes:
         ("Prescribing vet", herd.vet_name or "-"), ("Usual supplier", herd.supplier or "not recorded"),
         ("Generated", f"{_local(now)} Europe/Dublin"),
         ("Remedy records (current)", str(len(current))),
-        ("Animals on withdrawal today", str(len(on_wd))), ("Calves on the holding", str(len(calves))),
+        ("Animals on withdrawal today", str(len({t.animal_id for t in on_wd}))),
+        ("Open withdrawal records", str(len(on_wd))), ("Calves on the holding", str(len(calves))),
     ]
     if herd.demo:
         facts.append(("Data", "DEMO HERD - sample records for illustration"))
@@ -275,7 +276,7 @@ def build_audit_pack(s: Session, herd_id: int, now: datetime) -> bytes:
         sup_name = (t.supplier or "").split(",")[0]
         sup = " / ".join(x for x in (sup_name, t.evidence_of_acquisition) if x) or "TO COMPLETE"
         rows.append([_local(t.administered_at), _label(animals.get(t.animal_id)),
-                     f"{t.product_name} ({t.licence or '-'})", f"{t.quantity_ml:g} ml",
+                     f"{t.product_name} ({t.licence or '-'})", quantity_text(t.quantity_ml, t.unit) if t.quantity_ml is not None else "TO COMPLETE",
                      f"{t.course_days} d", t.administered_by or "-", t.prescribing_vet or "-", meat, milk, sup,
                      str(ev.revision if ev else 1) + (" dup?" if t.id in dup_ids else "")])
         tone: dict[int, tuple] = {}
@@ -346,7 +347,7 @@ def build_audit_pack(s: Session, herd_id: int, now: datetime) -> bytes:
         ev = events.get(t.event_id)
         repl = next((e for e in events.values() if e.supersedes_id == t.event_id), None)
         vrows.append([_local(ev.created_at if ev else None), _label(animals.get(t.animal_id)),
-                      f"{t.product_name} {t.quantity_ml:g} ml", str(ev.revision if ev else 1),
+                      f"{t.product_name} {quantity_text(t.quantity_ml, t.unit)}", str(ev.revision if ev else 1),
                       f"rev {repl.revision}" if repl else "-", (ev.confirmed_via if ev else "") or "-"])
     pdf.table([("Recorded", 12), ("Animal", 10), ("Voided entry", 20), ("Rev", 5), ("Replaced by", 8),
                ("Confirmed via", 10)], vrows or [["No corrections.", "", "", "", "", ""]])

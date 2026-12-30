@@ -193,6 +193,74 @@ def which_question(options: tuple[str, ...] | list[str]) -> str:
     return "Which one was it: " + ", ".join(names[:-1]) + f", or {names[-1]}?"
 
 
+# ---------------------------------------------------------------- dose units by product form
+# Intramammary tubes and boluses are counted, sprays are counted applications; injections, pour-ons and
+# drenches are measured in ml. A tube is never "one mil".
+COUNT_UNITS: dict[str, tuple[str, str]] = {"tube": ("tube", "tubes"), "bolus": ("bolus", "boluses"),
+                                           "spray": ("spray", "sprays")}
+MAX_COUNT = {"tube": 4, "bolus": 6, "spray": 10}  # per administration: four quarters, a few boluses
+UNIT_WORDS = {"ml": ("mil", "mils")} | COUNT_UNITS
+
+
+def unit_for(med: "Medicine | None") -> str:
+    """The unit a dose of this product is recorded in: 'ml', 'tube', 'bolus' or 'spray'."""
+    if med is None:
+        return "ml"
+    return med.form if med.form in COUNT_UNITS else "ml"
+
+
+def say_quantity(qty: float, unit: str) -> str:
+    """'thirty mils', 'one tube', 'two boluses', '2.5 mils'."""
+    from .numbers import say_number
+
+    one, many = UNIT_WORDS.get(unit, ("mil", "mils"))
+    if float(qty).is_integer():
+        n = int(qty)
+        return f"{say_number(n)} {one if n == 1 else many}"
+    return f"{qty:g} {many}"
+
+
+def quantity_text(qty: float | None, unit: str | None) -> str:
+    """Written form for the register, PDF and SMS: '30 ml', '1 tube', '2 boluses'."""
+    if qty is None:
+        return "-"
+    unit = unit or "ml"
+    if unit == "ml":
+        return f"{qty:g} ml"
+    one, many = COUNT_UNITS.get(unit, (unit, unit + "s"))
+    return f"{qty:g} {one if qty == 1 else many}"
+
+
+def short_spoken(med: "Medicine") -> str:
+    """Product name for 'one tube of ...': the form word goes ('Cobactan tubes' -> 'Cobactan')."""
+    return re.sub(r"\s+(tubes?|bolus(es)?|spray|pour-on|injection)$", "", med.spoken, flags=re.I) or med.spoken
+
+
+def describe_withdrawal(med: "Medicine") -> str:
+    """'Ketofen: milk zero, meat four days.' Spoken answer to 'how long is Ketofen', from the label table."""
+    from .numbers import ordinal, say_number
+
+    def span(hours: int) -> str:
+        if hours % 24 == 0:
+            d = hours // 24
+            return f"{say_number(d)} day{'s' if d != 1 else ''}"
+        return f"{say_number(hours)} hours"
+
+    if med.milk_status == "withdrawal" and med.milk_hours:
+        milk = f"milk {span(med.milk_hours)}"
+        if med.milk_milkings:
+            milk += f", from the {ordinal(med.milk_milkings)} milking"
+    elif med.milk_status == "zero":
+        milk = "milk zero"
+    elif med.milk_status == "dry_cow" and med.milk_hours:
+        milk = (f"milk out till {span(med.milk_hours)} after calving, and not before "
+                f"{say_number(med.milk_min_days or 0)} days after the tube")
+    else:
+        milk = "not for cows giving milk for people"
+    meat = "meat zero" if med.meat_days == 0 else f"meat {say_number(med.meat_days)} day{'s' if med.meat_days != 1 else ''}"
+    return f"{med.spoken}: {milk}; {meat}."
+
+
 def _norm(s: str) -> str:
     return re.sub(r"[^a-z0-9 ]+", " ", s.lower()).strip()
 
@@ -321,6 +389,8 @@ def say_date(d: date, today: date | None = None) -> str:
         return "today"
     if d == today + timedelta(days=1):
         return "tomorrow"
+    if d == today - timedelta(days=1):
+        return "yesterday"
     if 0 < (d - today).days < 7:
         return f"{WEEKDAYS[d.weekday()]} the {ordinal(d.day)}"
     if d.month == today.month and d.year == today.year:

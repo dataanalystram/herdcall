@@ -158,7 +158,8 @@ class Treatment(Base):
     medicine_id: Mapped[str] = mapped_column(String(40))
     product_name: Mapped[str] = mapped_column(String(120))
     licence: Mapped[str] = mapped_column(String(24))
-    quantity_ml: Mapped[float] = mapped_column(Float)
+    quantity_ml: Mapped[float | None] = mapped_column(Float, nullable=True)  # the dose amount, in `unit`; None = to complete
+    unit: Mapped[str] = mapped_column(String(12), default="ml")  # ml | tube | bolus | spray (by product form)
     administered_at: Mapped[datetime] = mapped_column(UTCDateTime())  # (a) first administration
     course_days: Mapped[int] = mapped_column(Integer, default=1)  # (i) duration of treatment
     last_dose_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)

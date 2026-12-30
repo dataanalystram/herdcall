@@ -33,7 +33,7 @@ from .db import Animal, Call, Event, Herd, ScheduledCall, Sms, Treatment, Turn, 
 from .llm import build_brain
 from .nlu import RuleBrain
 from .relay import RelaySession, SessionRegistry
-from .rules import TZ, calf_deadlines, medicines
+from .rules import TZ, calf_deadlines, medicines, quantity_text
 from .scheduler import build_brief, dry_run_placer, live_placer, next_brief_at
 from .scheduler import loop as scheduler_loop
 from .seed import delete_herd, reset_demo, seed_herd
@@ -432,7 +432,8 @@ def create_app(database_url: str | None = None, brain: Any = None, sim_brain: An
                 "voided": t.voided, "animal": _label(by_id.get(t.animal_id)),
                 "animal_tag": (by_id.get(t.animal_id).tag if by_id.get(t.animal_id) else None),
                 "first_administered": _iso(t.administered_at), "course_days": t.course_days,
-                "product": t.product_name, "licence": t.licence, "quantity_ml": t.quantity_ml,
+                "product": t.product_name, "licence": t.licence, "quantity_ml": t.quantity_ml, "unit": t.unit or "ml",
+                "quantity_text": quantity_text(t.quantity_ml, t.unit) if t.quantity_ml is not None else "dose to complete",
                 "administered_by": t.administered_by, "prescribing_vet": t.prescribing_vet,
                 "prescribing_vet_contact": t.prescribing_vet_contact,
                 "supplier": t.supplier or None, "evidence_of_acquisition": t.evidence_of_acquisition or None,
@@ -440,7 +441,9 @@ def create_app(database_url: str | None = None, brain: Any = None, sim_brain: An
                 "milk_status": t.milk_status, "milk_withdrawal_hours": t.milk_withdrawal_hours,
                 "milk_withdrawal_ends": _iso(t.milk_clear_at),
                 "basis": t.basis, "spc_url": t.spc_url,
-                "to_complete": [f for f, v in (("supplier", t.supplier), ("evidence_of_acquisition",
+                "to_complete": [f for f, v in (("quantity", t.quantity_ml is not None),
+                                               ("prescribing_vet", t.prescribing_vet not in ("", "not recorded")),
+                                               ("supplier", t.supplier), ("evidence_of_acquisition",
                                                                            t.evidence_of_acquisition)) if not v],
             } for t in rows]
 

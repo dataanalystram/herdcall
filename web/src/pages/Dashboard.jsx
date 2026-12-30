@@ -210,7 +210,7 @@ function RegisterRow({ r, fresh }) {
         <span className={`font-medium ${r.voided ? 'line-through' : ''}`}>{r.product}</span>
         <span className="block text-xs text-ink-2">{r.licence}</span>
       </td>
-      <td className="tnum whitespace-nowrap py-2.5 pr-3">{r.quantity_ml} ml{r.course_days > 1 ? ` × ${r.course_days} d` : ''}</td>
+      <td className="tnum whitespace-nowrap py-2.5 pr-3">{r.quantity_text ?? `${r.quantity_ml} ml`}{r.course_days > 1 ? ` × ${r.course_days} d` : ''}</td>
       <td className="py-2.5 pr-3">{r.administered_by}<span className="block text-xs text-ink-2">{r.prescribing_vet}</span></td>
       <td className="tnum py-2.5 pr-3">
         <span className={milk.ended ? 'text-ink-2' : 'font-medium text-rust'}>{milk.text}</span>
@@ -234,7 +234,7 @@ function RegisterCard({ r }) {
         <EarTag n={r.animal} />
         <div className="min-w-0 flex-1">
           <p className={`font-medium ${r.voided ? 'line-through' : ''}`}>{r.product}</p>
-          <p className="tnum text-sm text-ink-2">{r.quantity_ml} ml{r.course_days > 1 ? ` × ${r.course_days} d` : ''} · {dayTime(r.first_administered)}</p>
+          <p className="tnum text-sm text-ink-2">{r.quantity_text ?? `${r.quantity_ml} ml`}{r.course_days > 1 ? ` × ${r.course_days} d` : ''} · {dayTime(r.first_administered)}</p>
         </div>
         <span className={`shrink-0 rounded-[4px] px-1.5 py-0.5 text-xs ${r.voided ? 'bg-paper-2' : 'bg-grass/10 text-grass'}`}>rev {r.revision}{r.voided ? ' · void' : ''}</span>
       </div>

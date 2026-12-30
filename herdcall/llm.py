@@ -39,18 +39,22 @@ TOOLS: list[dict[str, Any]] = [
         "animal": ANIMAL,
         "product": {"type": "string", "description": "Product name exactly as spoken"},
         "quantity_ml": {"type": "number"},
-        "administered_by": {"type": "string", "description": "'me' if the farmer did it, else the person's name"},
+        "unit": {"type": "string", "enum": ["ml", "tube", "bolus", "spray"], "description": "ml for mils; tube/bolus/spray when the farmer counts them ('a tube' = 1 tube)"},
+        "administered_by": {"type": "string", "description": "Name of the person who gave it. OMIT this field if the farmer did it themselves; never 'me' or 'I'"},
+        "supplier": {"type": "string", "description": "Where the medicine was bought, ONLY if the farmer says it"},
         "vet": {"type": "string", "description": "Prescribing vet's name"},
         "course_days": {"type": "integer", "description": "Days the course runs if the farmer says e.g. 'for three days'"},
     }}},
     {"name": "provide", "description": "Farmer answers the question HerdCall just asked (fills pending fields).", "parameters": {"type": "object", "properties": {
-        "animal": ANIMAL, "product": {"type": "string"}, "quantity_ml": {"type": "number"},
-        "administered_by": {"type": "string"}, "vet": {"type": "string"}, "course_days": {"type": "integer"},
+        "animal": ANIMAL, "product": {"type": "string"}, "quantity_ml": {"type": "number"}, "unit": {"type": "string", "enum": ["ml", "tube", "bolus", "spray"], "description": "ml for mils; tube/bolus/spray when the farmer counts them ('a tube' = 1 tube)"},
+        "administered_by": {"type": "string", "description": "Omit if the farmer did it; never 'me'"},
+        "vet": {"type": "string"}, "course_days": {"type": "integer"}, "supplier": {"type": "string"},
         "calf_sex": {"type": "string", "enum": ["M", "F"]}, "sire_breed": {"type": "string"},
         "calving_ease": {"type": "string", "enum": ["unassisted", "assisted", "difficult", "caesarean"]},
     }}},
     {"name": "correct", "description": "Farmer corrects something HerdCall just read back ('no, fifty-three', 'it was a heifer not a bull'). Only include the corrected fields.", "parameters": {"type": "object", "properties": {
         "animal": ANIMAL, "product": {"type": "string"}, "quantity_ml": {"type": "number"},
+        "unit": {"type": "string", "enum": ["ml", "tube", "bolus", "spray"]},
         "calf_sex": {"type": "string", "enum": ["M", "F"]}, "sire_breed": {"type": "string"},
         "calving_ease": {"type": "string"}, "administered_by": {"type": "string"}, "vet": {"type": "string"},
     }}},
@@ -66,6 +70,8 @@ TOOLS: list[dict[str, Any]] = [
     {"name": "snooze", "description": "On the morning call: ring back later / snooze it.", "parameters": {"type": "object", "properties": {}}},
     {"name": "keypad", "description": "Caller SAYS a keypad instruction like 'press one' (never a cow number).", "parameters": {"type": "object", "properties": {"digit": {"type": "string", "enum": ["1", "2", "*", "#"]}}, "required": ["digit"]}},
     {"name": "help", "description": "Caller asks who/what HerdCall is or what it can do.", "parameters": {"type": "object", "properties": {}}},
+    {"name": "query_product", "description": "Caller asks how long a product keeps milk or meat out, with no animal named ('how long is Ketofen').", "parameters": {"type": "object", "properties": {"product": {"type": "string"}}, "required": ["product"]}},
+    {"name": "skip", "description": "Caller doesn't know or wants to skip the question HerdCall just asked ('skip', 'don't know').", "parameters": {"type": "object", "properties": {}}},
 ]
 
 SYSTEM = (
@@ -78,6 +84,9 @@ SYSTEM = (
     "'The brown one', 'that one' are NOT cow numbers: leave animal out. 'Press one' is the keypad tool, not cow 1. "
     "Questions like 'when can I sell 44's milk' are query_status. Off-topic chat (weather, sport): call no tool. "
     "Pass the product name exactly as spoken including any form word (injection, spray, pour-on, tube). "
+    "Tubes, boluses and sprays are counted ('a tube of X' is quantity 1, unit tube), never mils. "
+    "If the farmer gave it themselves, leave administered_by out (never 'me' or 'I'). "
+    "'No it was fifty' after a cow number is a correction of the cow, not a dose. "
     "If nothing fits, call no tool."
 )
 
@@ -175,6 +184,11 @@ def normalise_slots(args: dict[str, Any], utterance: str = "") -> dict[str, Any]
                 out[k] = slot
             elif not is_generic_product(str(v)):  # "Injection" alone is a form word, not a product to log
                 out[k] = "?" + str(v)[:40]
+        elif k == "unit":
+            u = str(v).strip().lower().rstrip("s")
+            u = {"mil": "ml", "millilitre": "ml", "milliliter": "ml", "boluse": "bolus"}.get(u, u)
+            if u in ("ml", "tube", "bolus", "spray"):
+                out[k] = u
         elif k == "calf_sex":
             s = str(v).upper()[:1]
             if s in ("M", "F"):
@@ -202,6 +216,7 @@ def normalise_slots(args: dict[str, Any], utterance: str = "") -> dict[str, Any]
 
 
 PRODUCT_INTENTS = ("log_treatment", "provide", "correct")
+DETERMINISTIC = ("query_product", "skip")
 
 
 def cross_check(llm: list[Intent], rules: list[Intent]) -> list[Intent]:
@@ -240,6 +255,11 @@ class HybridBrain:
     async def interpret(self, utterance: str, ctx: Context) -> list[Intent]:
         rules = self.rules.parse(utterance, ctx)
         self.last_raw = []
+        if rules and rules[0].name in DETERMINISTIC or (ctx.mode == "brief" and rules and rules[0].name != "unknown"):
+            # label questions, skips and every 7am-call follow-up the rules understand are answered by code
+            self.last_ms = 0.0
+            self.last_used = "rules:route"
+            return rules
         if is_closed_question(ctx):
             # closed questions (confirm / which form / save as other) never go to the model
             self.last_ms = 0.0

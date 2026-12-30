@@ -12,7 +12,7 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
 from .db import Animal, Base, Call, Event, Herd, ScheduledCall, Sms, Treatment, Turn
-from .rules import TZ, compute_withdrawal, medicines
+from .rules import TZ, compute_withdrawal, medicines, unit_for
 
 HERD_NO = "R1550017"  # invented
 DAIRY_NOS = [41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56]
@@ -116,7 +116,8 @@ def seed_herd(s: Session, today: date | None = None, session_key: str | None = N
         s.add(ev)
         s.flush()
         s.add(Treatment(event_id=ev.id, herd_id=herd.id, animal_id=cows[n].id, medicine_id=med.id,
-                        product_name=med.name, licence=med.licence, quantity_ml=float(qty), administered_at=at,
+                        product_name=med.name, licence=med.licence, quantity_ml=float(qty), unit=unit_for(med),
+                        administered_at=at,
                         course_days=1, last_dose_at=w.last_dose_at, prescribing_vet_contact="+353000000001",
                         supplier=herd.supplier, evidence_of_acquisition=f"Invoice D-{1000 + n} (demo)",
                         meat_withdrawal_days=med.meat_days, milk_withdrawal_hours=med.milk_hours,

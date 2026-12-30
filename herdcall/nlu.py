@@ -23,7 +23,7 @@ from .rules import narrow, product_slot
 INTENTS = (
     "log_calving", "log_treatment", "provide", "correct", "undo", "query_status",
     "list_withdrawals", "list_due", "handoff", "goodbye", "confirm", "deny", "repeat", "unknown",
-    "snooze", "keypad", "help",
+    "snooze", "keypad", "help", "query_product", "skip",
 )
 # "one" is a number only when it is clearly a cow number: "the brown one", "that one", "one of them" are not
 ONE_NOT_A_NUMBER = re.compile(
@@ -70,6 +70,17 @@ EASE_WORDS = [
     (r"\b(on her own|no bother|unassisted|no help|easy|herself)\b", "unassisted"),
 ]
 UNIT_RE = r"\s*(?:ml|mls|mils|mil|millilit(?:er|re)s?|cc|cc's|ccs)\b"
+# a counted dose: "a tube of Cobactan", "two tubes", "one bolus" (never read as a cow number)
+COUNT_RE = re.compile(r"(?<![-\w])(?:(\d{1,2})\s+|(a|an|one|two|three|four|five|six)\s+(?:[a-z]+\s+){0,2}?)"
+                      r"(tubes?|bolus(?:es)?|sprays?)\b", re.I)
+COUNT_WORDS = {"a": 1, "an": 1}
+SKIP_RE = (r"\b(skip( it| that)?|don'?t know|do not know|dunno|not sure|no idea|can'?t remember|"
+           r"leave it( blank)?|fill it in later|later)\b")
+SELF_WORDS = {"me", "i", "myself", "meself", "mise", "self", "the farmer", "farmer", "owner", "the owner",
+              "me myself", "i did", "i did it", "i gave it", "it was me", "myself personally", "yours truly"}
+PRODUCT_Q_RE = re.compile(
+    r"\b(?:how long(?: is| for| on| does)?|what'?s the withdrawal (?:on|for)|withdrawal (?:on|for)|"
+    r"how many days (?:is|for|on))\s+(?:the\s+)?([a-z][a-z-]{2,20}(?:\s+[a-z][a-z-]{1,12})?)", re.I)
 CUE_RE = re.compile(r"\b(?:no|sorry|actually|i mean|correction|wait)\b[,.!\s-]*", re.I)
 PRONOUNS_F = re.compile(r"\b(her|she|the cow|that cow|same cow|the same one)\b", re.I)
 PRONOUNS_CALF = re.compile(r"\b(the calf|him|the bull calf|the heifer calf)\b", re.I)
@@ -122,6 +133,36 @@ def numbers_in(text: str) -> list[NumberMatch]:
     return [n for n in nums if not any(a <= n.start < b for a, b in blocked)]
 
 
+def spoken_count(text: str) -> tuple[float, str, tuple[int, int]] | None:
+    """'a tube of Cobactan' -> (1, 'tube', span); 'two boluses' -> (2, 'bolus', span)."""
+    m = COUNT_RE.search(text)
+    if not m:
+        return None
+    word = (m.group(1) or m.group(2)).lower()
+    n: float | None = COUNT_WORDS.get(word)
+    if n is None:
+        nums = find_numbers(word)
+        if not nums:
+            return None
+        n = nums[0].value
+    unit = m.group(3).lower()
+    unit = "tube" if unit.startswith("tube") else "bolus" if unit.startswith("bolus") else "spray"
+    return float(n), unit, m.span()
+
+
+def spoken_unit(text: str) -> str | None:
+    """The unit the caller used, if any: 'ml' ('twenty mils'), 'tube', 'bolus', 'spray'."""
+    if re.search(r"\d" + UNIT_RE + r"|\b\w+" + UNIT_RE, text, re.I):
+        return "ml"
+    c = spoken_count(text)
+    return c[1] if c else None
+
+
+def is_self(name: str) -> bool:
+    """'me', 'I', 'myself', 'meself': the caller did it (never written to the register as 'me')."""
+    return re.sub(r"[^a-z' ]", "", str(name).lower()).strip() in SELF_WORDS
+
+
 def _quantities(text: str, nums: list[NumberMatch]) -> list[NumberMatch]:
     return [n for n in nums if re.match(UNIT_RE, text[n.end:], re.I)]
 
@@ -159,7 +200,12 @@ def extract_people(text: str, ctx: Context) -> dict[str, str]:
     name = (doc or vet).group(1) if (doc or vet) else None
     if name and name not in {"the", "a", "is", "was", "our", "my", "usual"}:
         out["vet"] = f"Dr. {name.capitalize()}"
-    if re.search(r"(^|[.!,]\s*)(me|myself)\b|\bi did\b|\bi gave (it|her|him)\b|\bmyself\b|^me\b", t):
+    sup = re.search(r"\b(?:bought (?:it |them |that )?(?:from|in|at)|got (?:it|them) (?:from|in|at)|supplied by|"
+                    r"supplier (?:is|was))\s+(?:the\s+)?([a-z][a-z0-9&' -]{2,40}?)(?=[.,;]|$|\s+(?:and|for|on|yesterday|today)\b)", t)
+    if sup:
+        out["supplier"] = " ".join(w.capitalize() for w in sup.group(1).split())[:80]
+    if re.search(r"(^|[.!,]\s*)(me|myself)\b|\bi did\b|\bi gave (it|her|him)\b|\bmyself\b|^me\b|"
+                 r"\b(by|was) (me|myself|meself)\b", t):
         out["administered_by"] = ctx.owner_name
     else:
         m = re.search(r"\b(?:my )?(son|daughter|brother|wife|husband|father|dad|lad)\s+([a-z]+)?", t)
@@ -222,7 +268,14 @@ class RuleBrain:
         if is_closed_question(ctx) and "product" in ctx.pending and _has(NO_RE, t) and product_slot(text) is None:
             return [Intent("deny")]
 
+        if ctx.pending and ctx.pending[0] not in ("confirm", "dam", "animal") and _has(SKIP_RE, t) \
+                and not numbers_in(text) and product_slot(text) is None:
+            return [Intent("skip")]
+
+        count = spoken_count(text)
         nums = numbers_in(text)
+        if count:  # "a tube", "two tubes": the number is the dose, not a cow
+            nums = [n for n in nums if not (count[2][0] <= n.start < count[2][1])]
         typed = _apply_self_corrections(text, nums)
         prod = product_slot(text)
         sex = next((v for k, v in SEX_WORDS.items() if re.search(rf"\b{k}\b", t)), None)
@@ -243,7 +296,15 @@ class RuleBrain:
         elif PRONOUNS_F.search(t):
             animal = "her"
         quantity = typed["quantity"].value if "quantity" in typed else None
+        unit = "ml" if quantity is not None else None
+        if quantity is None and count:
+            quantity, unit = count[0], count[1]
         course = _course_days(t)
+        cue_start = _has(r"^\s*(no|sorry|actually|wait|it was|not|i mean)\b", t)
+        if "quantity_ml" in ctx.pending[:1] and cue_start and "quantity" not in typed and not count \
+                and "animal" in typed and typed["animal"].as_int in ctx.herd_numbers:
+            # "How many mils?" -> "no it was fifty": a correction of the cow number, not a dose
+            return [Intent("correct", {"animal": typed["animal"].as_int})]
 
         # ---- queries
         asks = _has(r"\b(when|can|is|are|will|what about|how long|how many days)\b", t) or t.rstrip().endswith("?")
@@ -252,6 +313,14 @@ class RuleBrain:
                 or (asks and _has(r"\b(sell|clear|withdrawal|tank|milk (go|back|in)|milk|slaughter|factory|kill|mart|ship)\b", t)
                     and not _has(r"\b(calved|calving|gave|given|injected|jabbed)\b", t))):
             return [Intent("query_status", {"animal": animal})]
+        if animal is None and quantity is None and not _has(r"\b(gave|given|injected|jabbed|got|put|tubed)\b", t):
+            pq = PRODUCT_Q_RE.search(t)
+            if prod and (pq or _has(r"\b(withdrawal|how long|how many days)\b", t)):
+                return [Intent("query_product", {"product": prod})]
+            if pq and not prod:
+                name = " ".join(w for w in pq.group(1).split() if w not in NOT_PRODUCT_WORDS)
+                if name and name not in ("it", "that", "her", "the withdrawal"):
+                    return [Intent("query_product", {"product": "?" + name.title()})]
         if _has(r"\b(what'?s|what is|who'?s|anything|which (cows?|animals?) (are|is))\b.*\bwithdrawal\b", t):
             return [Intent("list_withdrawals")]
         if _has(r"\b(what'?s due|what is due|jobs|what'?s on|due this week|due today|to do)\b", t):
@@ -277,7 +346,7 @@ class RuleBrain:
             tr_animal = animal if not is_calving else "her"
             intents.append(Intent("log_treatment", _drop_none({
                 "animal": tr_animal, "product": prod if prod else _guess_product_words(t),
-                "quantity_ml": quantity, "course_days": course, **people,
+                "quantity_ml": quantity, "unit": unit, "course_days": course, **people,
             })))
         if intents:
             return intents
@@ -295,6 +364,7 @@ class RuleBrain:
                 fields["product"] = prod
             if quantity is not None:
                 fields["quantity_ml"] = quantity
+                fields["unit"] = unit
             if course:
                 fields["course_days"] = course
             if "animal" in typed:
@@ -313,6 +383,7 @@ class RuleBrain:
             provided["animal"] = animal
         if quantity is not None:
             provided["quantity_ml"] = quantity
+            provided["unit"] = unit
         elif "quantity_ml" in ctx.pending and "animal" in typed:
             provided.pop("animal", None)
             provided["quantity_ml"] = typed["animal"].value

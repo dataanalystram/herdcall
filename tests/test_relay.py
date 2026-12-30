@@ -60,8 +60,8 @@ async def test_aha_call_spoken_text(make_relay, wire):
     await full_call(relay, ["Fifty-two got twenty mils of Pen and Strep, no, thirty", "yeah", "bye"])
     replies = wire.spoken()
     assert replies[0].startswith("Hello Ram, HerdCall here. I'm an AI")
-    assert replies[1].startswith("Thirty mils of Pen and Strep for fifty-two")
-    assert "Doctor Hayes" in replies[1] and "press one to save" in replies[1]
+    assert replies[1].startswith("Fifty-two, thirty mils of Pen and Strep.")
+    assert "label date" in replies[1] and "press one to save" in replies[1]
     assert replies[2].startswith("Saved.")
     assert replies[-1] == "<END>"
 

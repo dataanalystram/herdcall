@@ -48,8 +48,9 @@ def build_brief(s: Session, herd: Herd, now: datetime) -> str:
     today = now.astimezone(TZ).date()
     jobs: list[str] = []
     overdue = [i for i in due_items(s, herd.id, now, days=0) if i.kind in ("tag", "register") and i.due < today]
-    for i in overdue[:2]:
-        jobs.append(f"{_spoken(i.label)} is overdue to {'tag' if i.kind == 'tag' else 'register'}")
+    for i in overdue:
+        jobs.append(f"{'tag' if i.kind == 'tag' else 'register'} {_spoken(i.label)}: overdue since "
+                    f"{say_date(i.due, today)}")
     for i in due_items(s, herd.id, now, days=2):
         if i.due < today:
             continue
@@ -64,8 +65,10 @@ def build_brief(s: Session, herd: Herd, now: datetime) -> str:
     if not jobs:
         return ""
     noun = "job" if len(jobs) == 1 else "jobs"
+    # the number spoken always matches the jobs read out: past five, the rest are counted, never dropped
+    listed = "; ".join(jobs[:5]) + (f"; and {say_number(len(jobs) - 5)} more on the dashboard" if len(jobs) > 5 else "")
     return (f"Morning {herd.owner_name}, HerdCall here with {say_number(len(jobs))} {noun} today: "
-            f"{'; '.join(jobs[:5])}. Say again or press 1 to hear that again, say snooze or press 2 to snooze for an hour, or just talk to me.")
+            f"{listed}. Say again or press 1 to hear that again, say snooze or press 2 to snooze for an hour, or just talk to me.")
 
 
 async def run_due(Session: sessionmaker, now: datetime, placer: Placer, bus: Bus | None = None) -> list[int]:

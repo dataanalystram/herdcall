@@ -167,7 +167,7 @@ async def test_D_never_two_go_ons_in_a_row(dialogue):
 async def test_D_correction_after_unknown_metacam(dialogue):
     await say(dialogue, "Gave 47 some Metacam")
     r = await say(dialogue, "no wait it was 20 mils")
-    assert "Twenty mils of Metacam" in r.text
+    assert "twenty mils of Metacam" in r.text
 
 
 # ---------------------------------------------------------------- E. the 7 am call's spoken controls
