@@ -19,13 +19,13 @@ inspora.design, Codrops — marked UNVERIFIED; no claims made about them.
 |---|---|---|---|
 | paper | #F3EFE4 | page | — |
 | paper-2 | #E9E3D3 | cards, ruled rows | — |
-| ink | #1E2620 | body text | 13.9:1 on paper |
-| ink-2 | #4A5448 | secondary text | 7.0:1 on paper |
-| grass | #2F5D34 | primary actions, "saved" | 7.3:1 on paper |
-| hay | #8A5A12 | due-soon, warnings (text) | 5.6:1 on paper |
-| rust | #9C3B22 | withdrawal / stop | 6.4:1 on paper |
+| ink | #1E2620 | body text | 13.5:1 on paper (12.1 on paper-2) |
+| ink-2 | #4A5448 | secondary text | 6.9:1 on paper |
+| grass | #2F5D34 | primary actions, "saved" | 6.7:1 on paper |
+| hay | #8A5A12 | due-soon, warnings (text) | 5.2:1 on paper (4.6 on paper-2) |
+| rust | #9C3B22 | withdrawal / stop | 6.0:1 on paper |
 | line | #CFC6B0 | ruled lines, borders | decorative |
-| night | #151A16 | simulator phone surface | paper text 14:1 |
+| night | #151A16 | simulator phone surface | paper text 15.3:1 |
 Radius 6 px (paper corners, not pills). Shadows: none except the phone (1 soft drop). Spacing 4-pt scale.
 
 ## Type
