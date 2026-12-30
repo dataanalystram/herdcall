@@ -225,7 +225,7 @@ export default function Landing() {
                 ['Reply speed (server, p50)', p50 != null ? `${p50} ms` : 'shown live in the dashboard'],
                 ['Products in the label table', '11, each with its HPRA SPC link'],
                 ['Confirm before save', 'spoken yes, or keypad 1'],
-                ['Your data', 'demo herd only; no audio stored'],
+                ['Kept', 'text transcript and records; no call recordings'],
               ].map(([k, v]) => (
                 <div key={k} className="bg-paper p-4">
                   <dt className="text-ink-2">{k}</dt>
