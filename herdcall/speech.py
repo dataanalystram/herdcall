@@ -20,7 +20,7 @@ _RULES: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"\bAIM\b"), "aim"),
     (re.compile(r"\bSMS\b"), "text"),
 ]
-_DIGITS = re.compile(r"(?<![\w.])(\d{1,3})(?!\.\d|[\w:,]\d|\w)")
+_NUMTOK = re.compile(r"(?<![\w])\d+(?:[.,:]\d+)*(?![\w])")
 _WORDS_PER_SECOND = 2.6  # typical conversational TTS rate
 
 
@@ -28,8 +28,15 @@ def for_tts(text: str) -> str:
     out = text
     for pat, repl in _RULES:
         out = pat.sub(repl, out)
-    out = _DIGITS.sub(lambda m: say_number(int(m.group(1))), out)
+    out = _NUMTOK.sub(_speak_number, out)
     return re.sub(r"\s{2,}", " ", out).strip()
+
+
+def _speak_number(m: re.Match[str]) -> str:
+    tok = m.group(0)
+    if tok.isdigit() and len(tok) <= 3:
+        return say_number(int(tok))
+    return tok  # times, decimals, long ids: leave for the TTS engine
 
 
 def speech_seconds(text: str) -> float:
