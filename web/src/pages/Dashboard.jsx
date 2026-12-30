@@ -3,7 +3,7 @@ import { FileText, RotateCcw, AlarmClock, Radio, ListChecks, CalendarRange, Phon
 import Phone from '../components/Phone.jsx'
 import CallMe from '../components/CallMe.jsx'
 import { api, AUDIT_PACK_URL } from '../lib/api.js'
-import { liveReducer, initialLive, percentile } from '../lib/live.js'
+import { liveReducer, initialLive, percentile, toolLine } from '../lib/live.js'
 import { day, dayTime, clock, countdown, daysUntil } from '../lib/time.js'
 import { inkIn } from '../lib/motion.js'
 
@@ -144,7 +144,7 @@ function LiveCall({ live, connected }) {
             {live.wire.length === 0 && <li className="font-sans text-sm text-ink-2">Every Conversation Relay message in and out, exactly as sent, with the model's tool calls (◆) and what deterministic code computed (◇).</li>}
             {live.wire.map((w, i) => (
               <li key={i} className="break-all">
-                <span className={w.dir === 'in' ? 'text-grass' : w.dir === 'tool' ? 'font-semibold text-hay' : 'text-rust'}>{w.dir === 'in' ? '→ in ' : w.dir === 'tool' ? (w.msg.name === 'llm_tool_calls' ? '◆ model' : '◇ code ') : '← out'}</span> {JSON.stringify(w.msg)}
+                <span className={w.dir === 'in' ? 'text-grass' : w.dir === 'tool' ? 'font-semibold text-hay' : 'text-rust'}>{w.dir === 'in' ? '→ in ' : w.dir === 'tool' ? (w.msg.name === 'llm_tool_calls' ? '◆ model' : '◇ code ') : '← out'}</span> {w.dir === 'tool' ? <span className="font-sans" title={JSON.stringify(w.msg)}>{toolLine(w.msg)}</span> : JSON.stringify(w.msg)}
               </li>
             ))}
           </ol>

@@ -49,3 +49,24 @@ export function percentile(values, p) {
   if (!v.length) return null
   return v[Math.min(v.length - 1, Math.floor(p * v.length))]
 }
+
+/** One readable line for a tool event in the protocol log (the raw JSON stays one click away). */
+export function toolLine(msg) {
+  const args = (o) => Object.entries(o || {}).filter(([, v]) => v != null && v !== '').map(([k, v]) => `${k}=${typeof v === 'object' ? JSON.stringify(v) : v}`).join(', ')
+  switch (msg.name) {
+    case 'llm_tool_calls':
+      return `${msg.brain}${msg.ms != null ? ` ${msg.ms} ms` : ''}: ${(msg.calls || []).map((c) => `${c.tool}(${args(c.args)})`).join(' + ') || 'no tool'}`
+    case 'nlu':
+      return `${msg.brain === 'rules:closed' ? 'closed question → rules only' : `labelled by ${msg.brain}`}: ${msg.intent}(${args(msg.slots)})`
+    case 'compute_withdrawal':
+      return `withdrawal from the HPRA label table: ${msg.product}${msg.meat_clear_on ? ` · meat clear ${msg.meat_clear_on}` : ''}${msg.milk_clear_at ? ` · milk label date ${msg.milk_clear_at.slice(0, 16).replace('T', ' ')}` : ''}${msg.basis ? ` · ${msg.basis}` : ''}`
+    case 'ask_product_form':
+      return `brand comes in several forms, asking: ${(msg.options || []).join(' or ')}`
+    case 'unknown_product':
+      return `not on the verified label list, won't guess: ${msg.spoken}`
+    default: {
+      const { name, ...rest } = msg
+      return `${name}${Object.keys(rest).length ? `: ${args(rest)}` : ''}`
+    }
+  }
+}

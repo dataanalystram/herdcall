@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { liveReducer, initialLive, percentile } from './live.js'
+import { toolLine, liveReducer, initialLive, percentile } from './live.js'
 
 const run = (events) => events.reduce(liveReducer, initialLive)
 
@@ -53,4 +53,13 @@ t2('tool events land in the protocol log', () => {
   e2(s.wire.length).toBe(1)
   e2(s.wire[0].dir).toBe('tool')
   e2(s.wire[0].msg.name).toBe('llm_tool_calls')
+})
+
+describe('toolLine', () => {
+  it('reads model calls, closed-question rules and the label maths in plain words', () => {
+    expect(toolLine({ name: 'llm_tool_calls', brain: 'groq', ms: 412, calls: [{ tool: 'query_status', args: { animal: '44' } }] })).toBe('groq 412 ms: query_status(animal=44)')
+    expect(toolLine({ name: 'nlu', brain: 'rules:closed', intent: 'confirm', slots: {} })).toBe('closed question → rules only: confirm()')
+    expect(toolLine({ name: 'compute_withdrawal', product: 'Pen & Strep', meat_clear_on: '2027-01-20' })).toContain('meat clear 2027-01-20')
+    expect(toolLine({ name: 'unknown_product', spoken: 'Zactran' })).toContain('Zactran')
+  })
 })
