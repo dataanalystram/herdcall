@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowRight, FileText, FolderGit2, PhoneForwarded, AlarmClock, BookOpenCheck, Stethoscope } from 'lucide-react'
 import Phone from '../components/Phone.jsx'
+import CallMe from '../components/CallMe.jsx'
 import { api, AUDIT_PACK_URL, REPO_URL } from '../lib/api.js'
 import { day, dayTime } from '../lib/time.js'
 import { tickTo, inkIn } from '../lib/motion.js'
@@ -69,7 +70,7 @@ export default function Landing() {
 
   useEffect(() => {
     api.brief().then(setBrief).catch(() => {})
-    api.register().then((r) => setLatest(r.find((x) => !x.voided) || null)).catch(() => {})
+    api.register().then((r) => setLatest(r.filter((x) => !x.voided).sort((a, b) => (a.first_administered < b.first_administered ? 1 : -1))[0] || null)).catch(() => {})
     api.state().then((s) => setP50(s.latency?.p50_ms ?? null)).catch(() => {})
   }, [])
 
@@ -145,6 +146,7 @@ export default function Landing() {
                   {brief ? (brief.script ? `“${brief.script}”` : 'Nothing due, so no call tomorrow.') : '…'}
                 </blockquote>
               </figure>
+              <div className="mt-4"><CallMe /></div>
             </div>
           </div>
         </section>

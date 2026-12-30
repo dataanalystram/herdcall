@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
 import { FileText, RotateCcw, AlarmClock, Radio, ListChecks, CalendarRange, PhoneCall, MessageSquareText, Activity, ArrowLeft } from 'lucide-react'
 import Phone from '../components/Phone.jsx'
+import CallMe from '../components/CallMe.jsx'
 import { api, AUDIT_PACK_URL } from '../lib/api.js'
 import { liveReducer, initialLive, percentile } from '../lib/live.js'
 import { day, dayTime, clock, countdown, daysUntil } from '../lib/time.js'
@@ -142,7 +143,9 @@ function LiveCall({ live, connected }) {
       </div>
       {live.draft && (
         <p className="mt-3 rounded-[6px] border border-hay/50 px-3 py-2 text-sm">
-          <span className="font-semibold text-hay">Waiting for yes:</span> {live.draft.kind} {JSON.stringify(live.draft.slots)}
+          <span className="font-semibold text-hay">Read back, waiting for yes or keypad 1:</span>{' '}
+          {live.draft.kind}{live.draft.revision > 1 ? ` (revision ${live.draft.revision})` : ''} ·{' '}
+          {Object.entries(live.draft.slots || {}).filter(([, v]) => v != null && v !== '').map(([k, v]) => `${k.replaceAll('_', ' ')} ${typeof v === 'object' ? JSON.stringify(v) : v}`).join(' · ')}
         </p>
       )}
       {live.handoff && <p className="mt-3 text-sm"><span className="font-semibold">Vet hand-off:</span> {live.handoff}</p>}
@@ -178,7 +181,7 @@ function RegisterRow({ r, fresh }) {
       <td className="tnum py-2 pr-3">{r.quantity_ml} ml{r.course_days > 1 ? ` × ${r.course_days} d` : ''}</td>
       <td className="py-2 pr-3">{r.administered_by}<span className="block text-xs text-ink-2">{r.prescribing_vet}</span></td>
       <td className="tnum py-2 pr-3 text-rust">
-        {r.milk_status === 'withdrawal' ? dayTime(r.milk_withdrawal_ends) : r.milk_status === 'zero' ? '0 h' : 'not for lactating cows'}
+        {r.milk_status === 'withdrawal' ? <span className={new Date(r.milk_withdrawal_ends) < new Date() ? 'text-ink-2' : ''}>{dayTime(r.milk_withdrawal_ends)}{new Date(r.milk_withdrawal_ends) < new Date() && <span className="block text-xs">ended</span>}</span> : r.milk_status === 'zero' ? '0 h' : 'not for lactating cows'}
       </td>
       <td className="tnum py-2 pr-3">{day(r.meat_withdrawal_ends)} <span className="text-xs text-ink-2">({r.meat_withdrawal_days} d)</span></td>
       <td className="py-2 pr-3 text-xs">
@@ -380,6 +383,7 @@ export default function Dashboard() {
         <div className="lg:sticky lg:top-4 lg:self-start">
           <Phone compact />
           <p className="mt-3 text-center text-xs text-ink-2">This phone and the real Twilio number reach the same dialogue code.</p>
+          <div className="mt-4"><CallMe /></div>
         </div>
         <div className="min-w-0 space-y-5">
           <Today state={state} brief={brief} />
