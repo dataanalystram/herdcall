@@ -56,3 +56,35 @@ No purple/blue gradients, no glassmorphism/blur cards, no emoji, no generic "her
 ## Accessibility
 WCAG 2.2 AA: contrast above, focus rings 2 px grass, all controls keyboard reachable, live regions
 (`aria-live=polite`) for transcript, `lang="en-IE"`, touch targets ≥ 44 px.
+
+## Concept v2 (30 Dec 2026, design round 3): ear tag, ledger, field map
+The v1 "shed ledger" idea held, but the page read as generic paper UI. Round 3 gives it three motifs a farmer
+recognises on sight and uses nothing else for decoration.
+
+| Motif | What it is | Where | Why |
+|---|---|---|---|
+| **Ear tag** | A yellow tag (`--color-tag #F2C230`, ink text, rounded lower corners, punched hole) carrying the cow's management number. `web/src/components/EarTag.jsx`; exposed to assistive tech as `role="img"` with the label "cow 52" | Every place an animal is named: landing ledger line, call card, register rows and cards, withdrawal calendar | Farmers identify a cow by her tag number, not a database id. One motif for "an animal" means no icon set is needed |
+| **Ledger** | Cream ruled paper (`.ledger-paper`, #FBF8EF) with a red margin rule and pale row lines; tabular numerals | The remedy register on the dashboard, the "latest entry" line on the landing page, and the audit-pack PDF | The remedy register is a paper book on most farms. Rendering ours as that book signals "this is the legal record", not an analytics chart |
+| **Field map** | A generated SVG of irregular field boundaries (`web/public/img/field-map.svg`, our own drawing, thin #A89F86 lines) tiled at 640 px | Background of the 7 am section only | Land-parcel maps are the other paper every Irish farmer knows. Used once, faintly, behind the "every morning" clock |
+
+Supporting decisions:
+- **Hero photo:** "Dairy cows on pasture in Ireland" by Martin Abegglen, CC BY-SA 2.0
+  (https://commons.wikimedia.org/wiki/File:Dairy_cows_on_pasture_in_Ireland.jpg). Resized and recompressed to
+  800/1600 WebP and 1200 JPEG, and credited on the photo and in the footer. Our resized copy is shared under the same
+  licence. A dark scrim (`.hero-scrim`) keeps paper text ≥ 4.5:1 over the photo.
+- **Animated call card** in the hero: the 15-second call plays line by line. Every line is laid out from the start
+  (unplayed lines are transparent), so the card never changes height (CLS fix). Under `prefers-reduced-motion` the
+  whole call is shown at once.
+- **Withdrawal state in words, not colour alone:** "milk label date Fri 18:00", "meat clear 4 Jan", "check the label".
+  Rust marks the cell, never the whole row (the same rule in the PDF).
+- **Touch targets** ≥ 44 px on tabs, keypad, links to HPRA labels and the hang-up button. A disabled hang-up is
+  neutral grey, not red.
+- **Mobile register:** a table from `md` up and cards below, with no horizontal page overflow (`minmax` grid).
+
+Contrast added in this round (WCAG 2.x formula): ink #1E2620 on tag #F2C230 ≈ 10:1; ink on ledger #FBF8EF ≈ 15:1;
+rust #9C3B22 on ledger ≈ 7:1. These are approximate (computed by hand). axe on the deployed site reports 0
+serious or critical issues (e2e/a11y.spec.js), and Lighthouse accessibility scores 97–100.
+
+References used in this round: Wikimedia Commons (photo, licence above); the remedy-register field list from DAFM
+and EU 2019/6 Art 108 (research/facts.md L4–L6), which sets the ledger columns; the Bord Bia audit guidance
+(withdrawal *end date* not days, L5), which is why dates rather than day counts are the dominant numbers.
