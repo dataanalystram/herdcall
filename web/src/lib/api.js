@@ -19,6 +19,7 @@ export const api = {
   state: () => j('/api/state'),
   register: () => j('/api/register'),
   brief: () => j('/api/brief'),
+  hero: () => j('/api/hero-call'),
   medicines: () => j('/api/medicines'),
   preflight: () => j('/api/preflight'),
   call: (id) => j(`/api/calls/${id}`),

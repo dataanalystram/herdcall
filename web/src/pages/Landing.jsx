@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowRight, FileText, PhoneForwarded, AlarmClock, BookOpenCheck, Stethoscope, PhoneIncoming } from 'lucide-react'
+import { ArrowRight, FileText, AlarmClock, PhoneIncoming } from 'lucide-react'
 import Phone from '../components/Phone.jsx'
 import CallMe from '../components/CallMe.jsx'
 import EarTag from '../components/EarTag.jsx'
@@ -56,7 +56,7 @@ function LedgerLine({ row }) {
       <EarTag n={row.animal} />
       <span className="min-w-0">
         <span className="block font-semibold">{row.product}</span>
-        <span className="tnum block text-sm text-ink-2">{row.quantity_ml} ml · {dayTime(row.first_administered)}</span>
+        <span className="tnum block text-sm text-ink-2">{row.quantity_text ?? `${row.quantity_ml} ml`} · {dayTime(row.first_administered)}</span>
       </span>
       <span className="tnum ml-auto text-sm font-medium text-rust">
         {row.milk_withdrawal_ends ? `milk label date ${dayTime(row.milk_withdrawal_ends)}` : row.meat_withdrawal_ends ? `meat clear ${day(row.meat_withdrawal_ends)}` : 'check the label'}
@@ -65,44 +65,120 @@ function LedgerLine({ row }) {
   )
 }
 
-const CALL = [
-  { who: 'farmer', text: 'Fifty-two got twenty mils of Pen and Strep, no, thirty.' },
-  { who: 'herdcall', text: 'Thirty mils of Pen and Strep for fifty-two. Her milk stays out of the tank until the Friday evening milking. That’s the label date, so test her milk before it goes back in. Say yes or press 1 to save.' },
-  { who: 'farmer', text: 'Yes.' },
-  { who: 'herdcall', text: 'Saved. It’s in the register.' },
-]
+// The hero call is produced by the real dialogue code at this hour (GET /api/hero-call), so the page shows
+// exactly what HerdCall says if you ring now ("function as depicted"). Farmer lines are fixed; HerdCall's are live.
+const FARMER = ['Fifty-two got twenty mils of Pen and Strep, no, thirty.', 'Yes.']
 
-function CallCard() {
-  const [shown, setShown] = useState(CALL.length)
+function CallCard({ hero }) {
+  const turns = hero?.turns ?? [
+    { who: 'farmer', text: FARMER[0] }, { who: 'herdcall', text: '' }, { who: 'farmer', text: FARMER[1] }, { who: 'herdcall', text: '' },
+  ]
+  const [shown, setShown] = useState(4)
   useEffect(() => {
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return undefined
+    if (!hero || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return undefined
     setShown(1)
-    const t = setInterval(() => setShown((n) => (n >= CALL.length + 2 ? 1 : n + 1)), 2200)
+    const t = setInterval(() => setShown((n) => (n >= 4 + 2 ? 1 : n + 1)), 2400)
     return () => clearInterval(t)
-  }, [])
+  }, [hero])
+  const rec = hero?.record
   return (
-    <figure className="on-night rounded-[14px] border border-white/10 bg-night/95 p-5 lg:mt-2 text-paper shadow-[0_24px_60px_-20px_rgb(0_0_0/0.6)]">
+    <figure className="on-night rounded-[14px] border border-white/10 bg-night/95 p-5 text-paper shadow-[0_24px_60px_-20px_rgb(0_0_0/0.6)] lg:mt-2">
       <div className="flex items-center justify-between text-sm text-moss">
         <span className="flex items-center gap-2"><PhoneIncoming size={16} aria-hidden /> HerdCall · Conversation Relay</span>
         <span className="tnum" aria-hidden>0:14</span>
       </div>
-      {/* every line is always laid out (hidden ones are transparent), so the card never changes height: no layout shift */}
-      <ol className="mt-4 space-y-3 text-[15px] leading-relaxed" aria-label="Example call">
-        {CALL.map((l, i) => (
+      {/* every line is always laid out (hidden ones are transparent), so the card never changes height */}
+      <ol className="mt-4 min-h-[11rem] space-y-3 text-[15px] leading-relaxed" aria-label="Example call, as HerdCall says it now" aria-busy={!hero}>
+        {turns.map((l, i) => (
           <li key={i} aria-hidden={i >= shown || undefined}
             className={`transition-opacity duration-300 ${i < shown ? 'opacity-100' : 'opacity-0'} ${l.who === 'farmer' ? 'text-paper' : 'text-moss'}`}>
             <span className="mr-2 text-xs font-semibold uppercase tracking-wide text-paper/70">{l.who === 'farmer' ? 'Farmer' : 'HerdCall'}</span>
-            {l.text}
+            {l.text || <span className="inline-block h-3 w-40 animate-pulse rounded bg-white/10 align-middle" aria-hidden />}
           </li>
         ))}
       </ol>
-      <div className={`mt-3 flex items-center gap-3 rounded-[8px] bg-paper px-3 py-2 text-ink transition-opacity duration-500 ${shown >= CALL.length ? 'opacity-100' : 'opacity-0'}`} aria-hidden={shown < CALL.length}>
-        <EarTag n={52} size="sm" />
-        <span className="text-sm"><span className="font-semibold">Pen &amp; Strep</span> · 30 ml · rev 1 · confirmed by voice</span>
+      <div className={`mt-3 flex items-center gap-3 rounded-[8px] bg-paper px-3 py-2 text-ink transition-opacity duration-500 ${shown >= 4 && rec ? 'opacity-100' : 'opacity-0'}`} aria-hidden={!(shown >= 4 && rec)}>
+        <EarTag n={rec?.animal ?? 52} size="sm" />
+        <span className="text-sm"><span className="font-semibold">Pen &amp; Strep</span> · {rec ? `${rec.quantity_ml} ml` : '30 ml'} · rev 1 · confirmed by voice</span>
       </div>
-      <figcaption className="mt-3 text-xs text-paper/70">From the in-browser simulator, which runs the same code as the phone line.</figcaption>
+      <figcaption className="mt-3 text-xs text-paper/70">
+        Generated by the live dialogue code {hero?.as_of ? `at ${dayTime(hero.as_of)} farm time` : 'for this hour'}: the dates are what HerdCall says if you ring now.
+      </figcaption>
     </figure>
   )
+}
+
+/** The four things it does, as entries on a remedies-register page (the product's own artefact). */
+const LEDGER = [
+  { t: '04:12', tag: 52, say: '“Fifty-two got twenty mils of Pen and Strep, no, thirty.”',
+    gets: 'Pen & Strep · 30 ml · milk and meat end dates from section 3.12 of the HPRA label. Written only after “yes” or keypad 1.' },
+  { t: '04:13', tag: 53, say: '“No, it was fifty-three.”', struck: 'rev 1 · cow 52',
+    gets: 'Revision 2 for cow 53. Revision 1 is struck through and kept, never overwritten.' },
+  { t: '06:40', tag: 47, say: '“Put me on to the vet.”',
+    gets: 'The vet hears a ten-second summary of the animal and treatment first, and presses 1 to take the call.' },
+  { t: 'Visit', tag: 'PDF', say: 'Bord Bia or DAFM inspection.',
+    gets: 'One pack: the register (every EU 2019/6 Art 108 field), withdrawal calendar, calf tag and registration timeliness, the revision trail, and what still needs an invoice.' },
+]
+
+function LedgerPage() {
+  return (
+    <div className="ledger-paper overflow-hidden rounded-[6px] border border-line shadow-[0_1px_0_rgb(0_0_0/0.04)]">
+      <div className="smallcaps hidden grid-cols-[4.5rem_3.5rem_minmax(0,1fr)_minmax(0,1.25fr)] gap-4 border-b-2 border-ink/40 py-2 pl-12 pr-5 text-[13px] text-ink-2 md:grid" aria-hidden>
+        <span>Time</span><span>Animal</span><span>You say</span><span>The register gets</span>
+      </div>
+      <ol>
+        {LEDGER.map((r) => (
+          <li key={r.t} className="grid gap-x-4 gap-y-1.5 border-b border-[#D9CFB6] py-4 pl-12 pr-5 last:border-b-0 md:grid-cols-[4.5rem_3.5rem_minmax(0,1fr)_minmax(0,1.25fr)] md:items-start">
+            <span className="tnum text-sm font-semibold text-rust">{r.t}</span>
+            <span><EarTag n={r.tag} size="sm" label={r.tag === 'PDF' ? 'inspection pack' : undefined} /></span>
+            <span className="font-medium">{r.say}</span>
+            <span className="text-ink-2">
+              {r.struck && <span className="mr-2 text-ink-2/80 line-through decoration-rust decoration-2">{r.struck}</span>}
+              {r.gets}
+            </span>
+          </li>
+        ))}
+      </ol>
+    </div>
+  )
+}
+
+/** How a call travels, drawn as plots along a farm lane rather than a spec grid. */
+function FieldMap({ p50, meds }) {
+  const plots = [
+    { h: 'Any phone', p: 'In the yard, gloves on. Keypad works when it is too noisy to talk.' },
+    { h: 'Twilio Conversation Relay', p: 'Speech in and out, barge-in, keypad, an Irish voice (Niamh, en-IE).' },
+    { h: 'HerdCall dialogue', p: p50 != null ? `Server think time ${p50} ms (p50), words in to first word out.` : 'Server think time is shown per turn on the dashboard.' },
+    { h: 'AI labeller', p: 'Turns messy speech into fields. Never sees or writes a withdrawal period.', branch: true },
+    { h: 'Rules from the label', p: `${meds ?? 34} products read from the HPRA label (section 3.12); tag and registration clocks from S.I. 254/2023.`, branch: true },
+    { h: 'Register and PDF', p: 'Saved only on yes or keypad 1. Text transcript and records kept; no call recordings.' },
+  ]
+  return (
+    <ol className="relative grid gap-3 md:grid-cols-3 lg:grid-cols-6" aria-label="How a call travels">
+      {plots.map((x, i) => (
+        <li key={x.h} className={`relative rounded-[4px] border ${x.branch ? 'border-dashed border-grass/60' : 'border-ink/25'} bg-paper/90 p-4`}>
+          <span className="tnum text-xs font-semibold text-grass" aria-hidden>Plot {i + 1}</span>
+          <h3 className="mt-1 font-semibold leading-snug">{x.h}</h3>
+          <p className="mt-1 text-sm text-ink-2">{x.p}</p>
+          {i < plots.length - 1 && <span aria-hidden className="absolute -right-3 top-1/2 hidden h-px w-3 border-t-2 border-dotted border-ink/40 lg:block" />}
+        </li>
+      ))}
+    </ol>
+  )
+}
+
+function useCountdown(iso) {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 30_000)
+    return () => clearInterval(t)
+  }, [])
+  if (!iso) return null
+  const ms = new Date(iso).getTime() - now
+  if (ms <= 0) return 'ringing now'
+  const h = Math.floor(ms / 3_600_000)
+  const m = Math.floor((ms % 3_600_000) / 60_000)
+  return `rings in ${h} h ${String(m).padStart(2, '0')} min`
 }
 
 export default function Landing() {
@@ -110,6 +186,7 @@ export default function Landing() {
   const [latest, setLatest] = useState(null)
   const [p50, setP50] = useState(null)
   const [meds, setMeds] = useState(null)
+  const [hero, setHero] = useState(null)
   const clock = useRef(null)
   const simRef = useRef(null)
 
@@ -118,7 +195,9 @@ export default function Landing() {
     api.register().then((r) => setLatest(r.filter((x) => !x.voided).sort((a, b) => (a.first_administered < b.first_administered ? 1 : -1))[0] || null)).catch(() => {})
     api.state().then((s) => setP50(s.latency?.p50_ms ?? null)).catch(() => {})
     api.preflight().then((p) => setMeds(p.medicines ?? null)).catch(() => {})
+    api.hero().then(setHero).catch(() => {})
   }, [])
+  const ring = useCountdown(brief?.next_at)
 
   useEffect(() => {
     const el = clock.current
@@ -164,7 +243,7 @@ export default function Landing() {
                 </a>
               </div>
             </div>
-            <CallCard />
+            <CallCard hero={hero} />
           </div>
           <p className="absolute bottom-2 right-3 text-[11px] text-paper/80">
             Photo: <a className="underline underline-offset-2" href="https://commons.wikimedia.org/wiki/File:Dairy_cows_on_pasture_in_Ireland.jpg">Martin Abegglen</a>,{' '}
@@ -198,6 +277,7 @@ export default function Landing() {
             <div className="text-center lg:text-left">
               <p className="text-sm font-medium uppercase tracking-[0.14em] text-ink-2">Every morning</p>
               <p ref={clock} className="tnum font-display text-[5.5rem] leading-none sm:text-[7rem]" aria-label="07:00">07:00</p>
+              <p className="tnum mt-2 min-h-6 text-sm font-medium text-rust" aria-live="off">{ring ? `Next call ${ring}` : ''}</p>
             </div>
             <div>
               <h2 id="seven" className="font-display text-3xl leading-tight sm:text-4xl">It calls you first, with today's deadlines.</h2>
@@ -218,91 +298,50 @@ export default function Landing() {
           </div>
         </section>
 
-        {/* how it works: ruled timeline */}
+        {/* how it works: a remedies-register page, the artefact HerdCall writes */}
         <section id="how" aria-labelledby="how-h" className="mx-auto max-w-6xl scroll-mt-6 px-5 py-16">
           <h2 id="how-h" className="font-display text-3xl sm:text-4xl">What it does that a notes app can't</h2>
-          <ol className="mt-8 border-t border-line">
-            {[
-              {
-                icon: PhoneForwarded,
-                h: 'Say it once, with your hands full',
-                p: '“Fifty-two got twenty mils of Pen and Strep, no, thirty.” It catches the correction, reads the record back with the label end dates, and saves only on “yes” or keypad 1. A later correction makes revision 2 and keeps revision 1.',
-              },
-              {
-                icon: BookOpenCheck,
-                h: 'Writes the legal register, not a note',
-                p: 'Every field EU 2019/6 Article 108 asks for: first administration, product and licence, quantity, animal, duration, prescribing vet, who gave it, and the withdrawal end date even when it is zero. Withdrawal days come only from section 3.12 of the HPRA label, never from the AI.',
-              },
-              {
-                icon: Stethoscope,
-                h: 'Puts you through to the vet',
-                p: '“Put me on to the vet.” The vet hears a ten-second summary of the animal and the treatment first, and presses 1 to take the call. If they don’t, you’re told and the vet gets a text.',
-              },
-              {
-                icon: FileText,
-                h: 'Hands the inspector a finished pack',
-                p: 'One PDF for a Bord Bia or DAFM visit: remedy register, withdrawal calendar, calf tagging and registration on time or late, every correction, and what still needs an invoice attached.',
-              },
-            ].map(({ icon: Icon, h, p }, i) => (
-              <li key={h} className="grid gap-3 border-b border-line py-6 sm:grid-cols-[3rem_16rem_1fr] sm:gap-6">
-                <span className="tnum font-display text-2xl text-ink-2">{String(i + 1).padStart(2, '0')}</span>
-                <h3 className="flex items-start gap-2 text-lg font-semibold"><Icon size={20} className="mt-1 shrink-0 text-grass" aria-hidden />{h}</h3>
-                <p className="max-w-2xl text-ink-2">{p}</p>
-              </li>
-            ))}
-          </ol>
-          <p className="mt-6 max-w-3xl text-sm text-ink-2">
-            Milk: HerdCall never says milk is safe. It says “that’s the label date — test her before her milk goes back in the tank”, because the
+          <p className="mt-3 max-w-2xl text-ink-2">One night in the register. The left column is what you say into the phone; the right is what is written down.</p>
+          <div className="mt-8"><LedgerPage /></div>
+          <p className="mt-5 max-w-3xl text-sm text-ink-2">
+            Milk: HerdCall never says milk is safe. It gives the label date and says to test before the milk goes back in the tank, because the
             HPRA warns milk can fail screening even after the label withdrawal.
           </p>
         </section>
 
-        {/* facts */}
-        <section aria-labelledby="why" className="border-t border-line">
+        {/* why: one sourced sentence on the field map, not a stat row */}
+        <section aria-labelledby="why" className="fieldmap border-y border-line bg-paper-2">
           <div className="mx-auto max-w-6xl px-5 py-16">
-            <h2 id="why" className="font-display text-3xl sm:text-4xl">Why a phone, why now</h2>
-            <dl className="mt-8 grid gap-8 md:grid-cols-3">
-              {FACTS.map((f) => (
-                <div key={f.n} className="border-t-2 border-ink pt-4">
-                  <dt className="tnum font-display text-4xl">{f.n}</dt>
-                  <dd className="mt-2 text-ink-2">
-                    {f.text}{' '}
-                    <a className="underline decoration-line underline-offset-4 hover:decoration-ink" href={f.url}>{f.src}</a>
-                  </dd>
-                </div>
+            <h2 id="why" className="text-sm font-medium uppercase tracking-[0.14em] text-ink-2">Why a phone, why now</h2>
+            <p className="mt-4 max-w-4xl font-display text-2xl leading-snug sm:text-[2.1rem] sm:leading-[1.25]">
+              Irish cow milk failed antibiotic tests <span className="tnum text-rust">924</span> times in 2022–23
+              <sup><a className="ml-0.5 font-sans text-sm text-grass underline underline-offset-2" href="#src-1" aria-label="source 1">1</a></sup>,
+              and the farmer pays for the dumped milk. In 2025, <span className="tnum">2,283,107</span> calves
+              <sup><a className="ml-0.5 font-sans text-sm text-grass underline underline-offset-2" href="#src-2" aria-label="source 2">2</a></sup>{' '}
+              each started a 20-day tag clock and a 27-day registration clock, on farms working <span className="tnum">74</span>-hour weeks in spring
+              <sup><a className="ml-0.5 font-sans text-sm text-grass underline underline-offset-2" href="#src-3" aria-label="source 3">3</a></sup>.
+            </p>
+            <ol className="mt-6 space-y-1 text-sm text-ink-2">
+              {FACTS.map((f, i) => (
+                <li key={f.n} id={`src-${i + 1}`}>
+                  <span className="tnum mr-2 font-semibold text-ink">{i + 1}</span>
+                  <a className="underline decoration-line underline-offset-4 hover:decoration-ink" href={f.url}>{f.src}</a>
+                </li>
               ))}
-            </dl>
+            </ol>
           </div>
         </section>
 
-        {/* under the hood */}
-        <section aria-labelledby="hood" className="border-t border-line bg-paper-2">
-          <div className="mx-auto grid max-w-6xl gap-8 px-5 py-16 md:grid-cols-2">
-            <div>
-              <h2 id="hood" className="font-display text-3xl">Under the hood</h2>
-              <p className="mt-3 text-ink-2">
-                Twilio Conversation Relay handles speech and turn-taking; a FastAPI websocket runs the dialogue. Dates and withdrawal maths are
-                deterministic and tested; an LLM, when configured, only turns messy speech into fields, and the rules engine checks every one.
-                Barge-in, silence nudges, keypad confirm, reconnect and vet hand-off are all covered by tests.
-              </p>
-              <a href="/app" className="mt-5 inline-flex min-h-11 items-center gap-2 font-semibold text-grass underline underline-offset-4">
-                Watch calls land in the dashboard <ArrowRight size={17} aria-hidden />
-              </a>
-            </div>
-            <dl className="grid gap-px self-start sm:grid-cols-2 overflow-hidden rounded-[6px] border border-line bg-line text-sm">
-              {[
-                ['Server think time per turn (p50)', p50 != null ? `${p50} ms, words in to first word out; speech-to-text and voice not included` : 'shown per turn in the dashboard'],
-                ['Products in the label table', `${meds ?? 29}, each read from its HPRA label (section 3.12)`],
-                ['Confirm before save', 'spoken yes, or keypad 1'],
-                ['Kept', 'text transcript and records; no call recordings'],
-              ].map(([k, v]) => (
-                <div key={k} className="bg-paper p-4">
-                  <dt className="text-ink-2">{k}</dt>
-                  <dd className="tnum mt-1 font-semibold">{v}</dd>
-                </div>
-              ))}
-            </dl>
+        {/* under the hood, as a field map of the call's path */}
+        <section aria-labelledby="hood" className="mx-auto max-w-6xl px-5 py-16">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <h2 id="hood" className="font-display text-3xl sm:text-4xl">How a call travels</h2>
+            <a href="/app" className="inline-flex min-h-11 items-center gap-2 font-semibold text-grass underline underline-offset-4">
+              Watch calls land in the dashboard <ArrowRight size={17} aria-hidden />
+            </a>
           </div>
+          <p className="mt-3 max-w-2xl text-ink-2">Dashed plots are the two halves of understanding: the AI only labels; the dates always come from code and the label table.</p>
+          <div className="mt-8"><FieldMap p50={p50} meds={meds} /></div>
         </section>
       </main>
       <footer className="mx-auto max-w-6xl px-5 py-10 text-sm text-ink-2">

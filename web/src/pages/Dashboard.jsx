@@ -130,7 +130,16 @@ function LiveCall({ live, connected }) {
       <div ref={box} role="tabpanel" tabIndex={0} aria-label={tab === 'transcript' ? 'Transcript' : 'Protocol log'} className="h-64 overflow-y-auto rounded-[6px] bg-paper-2 p-3" aria-live="polite">
         {tab === 'transcript' ? (
           <ol className="space-y-2 text-[15px]">
-            {live.turns.length === 0 && <li className="text-ink-2">Ring HerdCall on the phone (or the real number) and the call appears here as it happens.</li>}
+            {live.turns.length === 0 && (
+              <li className="text-ink-2">
+                Ring HerdCall on the phone and the call appears here as it happens. Try saying:
+                <span className="mt-2 flex flex-wrap gap-2">
+                  {['Forty-four got ten mils of Metacam', 'A tube of Cobactan for forty-nine', 'How long is Ketofen?', "What's on withdrawal?"].map((t) => (
+                    <span key={t} className="rounded-full border border-line bg-paper px-3 py-1 text-sm text-ink">“{t}”</span>
+                  ))}
+                </span>
+              </li>
+            )}
             {live.turns.map((t) => (
               <li key={t.id} className={t.role === 'system' ? 'text-xs text-ink-2' : ''}>
                 {t.role !== 'system' && <span className={`mr-2 text-xs font-semibold uppercase tracking-wide ${t.role === 'agent' ? 'text-grass' : 'text-ink-2'}`}>{t.role === 'agent' ? 'HerdCall' : t.via === 'dtmf' ? 'Keypad' : 'Farmer'}</span>}
@@ -163,7 +172,7 @@ function LiveCall({ live, connected }) {
       <div className="mt-4" aria-label="Reply latency per turn">
         <div className="flex flex-wrap items-baseline justify-between gap-2 text-sm">
           <span className="flex items-center gap-1.5 font-medium"><Activity size={16} aria-hidden /> Reply latency (server: words in → first word out)</span>
-          <span className="tnum text-ink-2">p50 {percentile(turnMs, 0.5) ?? '—'} ms · p95 {percentile(turnMs, 0.95) ?? '—'} ms</span>
+          <span className="tnum text-ink-2">{turnMs.length ? `p50 ${percentile(turnMs, 0.5)} ms · p95 ${percentile(turnMs, 0.95)} ms` : 'appears after the first reply'}</span>
         </div>
         <div className="mt-2 flex h-14 items-end gap-1 border-b border-line">
           {live.latency.length === 0 && <span className="text-xs text-ink-2">Bars appear per turn during a call.</span>}
@@ -254,8 +263,8 @@ function Register({ rows, freshId }) {
       <ul className="space-y-3 md:hidden" aria-label="Remedy register, newest first">
         {rows.map((r) => <RegisterCard key={r.id} r={r} />)}
       </ul>
-      <div className="ledger-paper hidden max-w-full overflow-x-auto rounded-[4px] border border-line md:block" tabIndex={0} role="region" aria-label="Remedy register table, scrolls sideways">
-        <table className="w-full min-w-[960px] text-left text-sm">
+      <div className="ledger-paper scroll-shadow hidden max-w-full overflow-x-auto rounded-[4px] border border-line md:block" tabIndex={0} role="region" aria-label="Remedy register table, scrolls sideways">
+        <table className="w-full min-w-[1040px] text-left text-sm">
           <caption className="sr-only">Remedy register, newest first, including voided revisions</caption>
           <thead className="smallcaps text-[13px] text-ink-2">
             <tr className="border-b-2 border-ink/40">
@@ -453,19 +462,22 @@ export default function Dashboard() {
         </div>
       </header>
       {err && <p role="alert" className="mx-auto max-w-7xl px-5 pt-3 text-sm text-rust">{err}</p>}
-      <main id="main" className="mx-auto grid max-w-7xl grid-cols-[minmax(0,1fr)] gap-5 px-5 py-6 lg:grid-cols-[400px_minmax(0,1fr)]">
-        <div className="min-w-0 lg:sticky lg:top-4 lg:self-start">
-          <PanelBoundary name="phone" resetKey={resetKey}><Phone compact /></PanelBoundary>
-          <p className="mt-3 text-center text-xs text-ink-2">This phone and the real Twilio number reach the same dialogue code. This herd is your own copy: other visitors can't see or reset it.</p>
-          <div className="mt-4"><CallMe /></div>
+      <main id="main" className="mx-auto max-w-7xl space-y-5 px-5 py-6">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[400px_minmax(0,1fr)]">
+          <div className="min-w-0">
+            <PanelBoundary name="phone" resetKey={resetKey}><Phone compact /></PanelBoundary>
+            <p className="mt-3 text-center text-xs text-ink-2">This phone and the real Twilio number reach the same dialogue code. This herd is your own copy: other visitors can't see or reset it.</p>
+            <div className="mt-4"><CallMe /></div>
+          </div>
+          <div className="min-w-0 space-y-5">
+            <PanelBoundary name="Today panel" resetKey={resetKey}><Today state={state} brief={brief} /></PanelBoundary>
+            <PanelBoundary name="Live call panel" resetKey={resetKey}><LiveCall live={live} connected={connected} /></PanelBoundary>
+          </div>
         </div>
-        <div className="min-w-0 space-y-5">
-          <PanelBoundary name="Today panel" resetKey={resetKey}><Today state={state} brief={brief} /></PanelBoundary>
-          <PanelBoundary name="Live call panel" resetKey={resetKey}><LiveCall live={live} connected={connected} /></PanelBoundary>
-          <PanelBoundary name="remedies register" resetKey={resetKey}><Register rows={rows} freshId={freshId} /></PanelBoundary>
-          <PanelBoundary name="withdrawal calendar" resetKey={resetKey}><WithdrawalCalendar withdrawals={state?.withdrawals ?? []} /></PanelBoundary>
-          <PanelBoundary name="call log" resetKey={resetKey}><Calls calls={state?.calls ?? []} liveSms={live.sms} /></PanelBoundary>
-        </div>
+        {/* the register gets the full page width: every Art 108 column visible on a laptop, nothing clipped */}
+        <PanelBoundary name="remedies register" resetKey={resetKey}><Register rows={rows} freshId={freshId} /></PanelBoundary>
+        <PanelBoundary name="withdrawal calendar" resetKey={resetKey}><WithdrawalCalendar withdrawals={state?.withdrawals ?? []} /></PanelBoundary>
+        <PanelBoundary name="call log" resetKey={resetKey}><Calls calls={state?.calls ?? []} liveSms={live.sms} /></PanelBoundary>
       </main>
     </div>
   )

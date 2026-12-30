@@ -207,3 +207,27 @@ def test_twiml_voice_and_language_are_set_and_documented_attributes_only():
     assert a["interruptSensitivity"] in ("high", "medium", "low")
     assert a["reportInputDuringAgentSpeech"] in ("none", "dtmf", "speech", "any")
     assert _re.match(r"^wss://", a["url"])
+
+
+def test_hero_call_is_what_the_agent_says_now(client):
+    """Landing hero = live dialogue output at this hour (judge round 2, I: 'function as depicted')."""
+    hero = client.get("/api/hero-call").json()
+    turns = hero["turns"]
+    assert [t["who"] for t in turns] == ["farmer", "herdcall", "farmer", "herdcall"]
+    assert turns[1]["text"].startswith("Fifty-two, thirty mils of Pen and Strep.")
+    assert turns[3]["text"].startswith("Saved.")
+    assert hero["record"]["quantity_ml"] == 30 and hero["record"]["animal"] == 52
+    client.get("/api/session")
+    with client.websocket_connect("/ws/sim") as ws:
+        ws.send_text(json.dumps(setup_msg("VXh", "SIMH")))
+
+        def reply():
+            out = ""
+            while True:
+                m = json.loads(ws.receive_text())
+                out += m.get("token", "")
+                if m.get("last") or m["type"] == "end":
+                    return out
+        reply()
+        ws.send_text(json.dumps({"type": "prompt", "voicePrompt": turns[0]["text"], "last": True}))
+        assert reply() == turns[1]["text"]

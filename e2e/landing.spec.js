@@ -13,3 +13,14 @@ test('landing: headline, 7 am section with live brief, facts with sources, no co
   await page.screenshot({ path: `test-results/landing-${test.info().project.name}.png`, fullPage: true })
   expect(errors).toEqual([])
 })
+
+test('hero call shows exactly what the agent says now (function as depicted)', async ({ page }) => {
+  await page.goto('/')
+  const hero = page.locator('figure ol[aria-label^="Example call"] li')
+  await expect(hero.nth(1)).toContainText(/Fifty-two, thirty mils of Pen and Strep\./, { timeout: 15_000 })
+  const heroLine = (await hero.nth(1).innerText()).replace(/^\s*HerdCall\s*/i, '').trim()
+  const { ring, say } = await import('./helpers.js')
+  await ring(page)
+  const live = await say(page, 'Fifty-two got twenty mils of Pen and Strep, no, thirty.')
+  expect(live).toBe(heroLine)
+})

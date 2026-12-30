@@ -39,6 +39,7 @@ from .scheduler import loop as scheduler_loop
 from .seed import delete_herd, reset_demo, seed_herd
 from .service import active_withdrawals, due_items
 from .sms import SmsSender
+from .speech import for_tts
 from .twiml import (
     build_hints,
     conversation_relay_twiml,
@@ -79,6 +80,14 @@ class RateLimiter:
 def _client_ip(scope_headers: dict[str, str], fallback: str) -> str:
     fwd = scope_headers.get("x-forwarded-for", "")
     return fwd.split(",")[0].strip() if fwd else fallback
+
+
+HERO_SCRIPT = ("Fifty-two got twenty mils of Pen and Strep, no, thirty.", "Yes.")
+
+
+def _jsonable_record(r: dict[str, Any]) -> dict[str, Any]:
+    keep = ("animal", "product", "quantity_ml", "unit", "revision")
+    return {k: r.get(k) for k in keep}
 
 
 def create_app(database_url: str | None = None, brain: Any = None, sim_brain: Any = None,
@@ -492,6 +501,31 @@ def create_app(database_url: str | None = None, brain: Any = None, sim_brain: An
         name = f"herdcall-audit-pack-{now:%Y-%m-%d}.pdf"
         return Response(pdf, media_type="application/pdf",
                         headers={"Content-Disposition": f'inline; filename="{name}"', "Cache-Control": "no-store"})
+
+    hero_cache: dict[str, dict[str, Any]] = {}
+
+    @app.get("/api/hero-call")
+    async def hero_call():
+        """The landing page's example call, produced by the real dialogue code at this hour on a fresh demo herd,
+        so the page always shows exactly what the agent says now ('function as depicted')."""
+        now = datetime.now(TZ)
+        key = now.strftime("%Y-%m-%dT%H")
+        if key not in hero_cache:
+            from .dialogue import Dialogue, ensure_call
+
+            S = make_sessionmaker(make_engine("sqlite://"))
+            with S() as s:
+                hid = seed_herd(s, today=now.date())
+            cid = ensure_call(S, "CAhero", hid, "+353000000000", "inbound", "simulator")
+            d = Dialogue(S, hid, cid, RuleBrain(), now=lambda: now)
+            turns = []
+            for line in HERO_SCRIPT:
+                reply = await d.handle(line)
+                turns += [{"who": "farmer", "text": line}, {"who": "herdcall", "text": for_tts(reply.text)}]
+            hero_cache.clear()
+            hero_cache[key] = {"turns": turns, "as_of": now.isoformat(), "record": _jsonable_record(d.records[-1])
+                               if d.records else None}
+        return hero_cache[key]
 
     @app.get("/api/brief")
     def brief_preview(request: Request):
