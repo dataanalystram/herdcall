@@ -1,0 +1,214 @@
+"""Tool-calling language model brain (free tiers only).
+
+Primary: Groq (OpenAI-compatible API, low time-to-first-token).
+Fallback: Google AI Studio Gemini through its OpenAI-compatible endpoint.
+Last resort: the deterministic ``RuleBrain``.
+
+The model is only asked to *label* the utterance by calling tools. It never
+sees withdrawal periods and never writes what HerdCall says; replies are
+templated by the dialogue manager from validated data.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import os
+import time
+from typing import Any
+
+import httpx
+
+from .nlu import INTENTS, Context, Intent, RuleBrain
+from .numbers import find_numbers
+from .rules import find_medicine, medicines
+
+log = logging.getLogger("herdcall.llm")
+
+ANIMAL = {"type": "string", "description": "Cow management number as digits (e.g. '52'), or 'her' if the farmer used a pronoun"}
+TOOLS: list[dict[str, Any]] = [
+    {"name": "log_calving", "description": "Farmer reports a cow calved.", "parameters": {"type": "object", "properties": {
+        "dam": ANIMAL,
+        "calf_sex": {"type": "string", "enum": ["M", "F"], "description": "M for bull calf, F for heifer"},
+        "sire_breed": {"type": "string", "description": "Breed of the sire, e.g. Angus, Hereford, Limousin"},
+        "calving_ease": {"type": "string", "enum": ["unassisted", "assisted", "difficult", "caesarean"]},
+    }}},
+    {"name": "log_treatment", "description": "Farmer gave an animal a medicine. If they corrected themselves mid-sentence ('twenty, no thirty'), use the corrected value.", "parameters": {"type": "object", "properties": {
+        "animal": ANIMAL,
+        "product": {"type": "string", "description": "Product name exactly as spoken"},
+        "quantity_ml": {"type": "number"},
+        "administered_by": {"type": "string", "description": "'me' if the farmer did it, else the person's name"},
+        "vet": {"type": "string", "description": "Prescribing vet's name"},
+    }}},
+    {"name": "provide", "description": "Farmer answers the question HerdCall just asked (fills pending fields).", "parameters": {"type": "object", "properties": {
+        "animal": ANIMAL, "product": {"type": "string"}, "quantity_ml": {"type": "number"},
+        "administered_by": {"type": "string"}, "vet": {"type": "string"},
+        "calf_sex": {"type": "string", "enum": ["M", "F"]}, "sire_breed": {"type": "string"},
+        "calving_ease": {"type": "string", "enum": ["unassisted", "assisted", "difficult", "caesarean"]},
+    }}},
+    {"name": "correct", "description": "Farmer corrects something HerdCall just read back ('no, fifty-three', 'it was a heifer not a bull'). Only include the corrected fields.", "parameters": {"type": "object", "properties": {
+        "animal": ANIMAL, "product": {"type": "string"}, "quantity_ml": {"type": "number"},
+        "calf_sex": {"type": "string", "enum": ["M", "F"]}, "sire_breed": {"type": "string"},
+        "calving_ease": {"type": "string"}, "administered_by": {"type": "string"}, "vet": {"type": "string"},
+    }}},
+    {"name": "undo", "description": "Scratch/delete the last record.", "parameters": {"type": "object", "properties": {}}},
+    {"name": "query_status", "description": "Is an animal clear to sell / on withdrawal?", "parameters": {"type": "object", "properties": {"animal": ANIMAL}, "required": ["animal"]}},
+    {"name": "list_withdrawals", "description": "Which animals are on withdrawal now.", "parameters": {"type": "object", "properties": {}}},
+    {"name": "list_due", "description": "What jobs/deadlines are due.", "parameters": {"type": "object", "properties": {"days": {"type": "integer"}}}},
+    {"name": "handoff", "description": "Farmer wants a human: the vet or an advisor.", "parameters": {"type": "object", "properties": {"to": {"type": "string", "enum": ["vet", "advisor"]}}}},
+    {"name": "goodbye", "description": "Farmer is finished.", "parameters": {"type": "object", "properties": {}}},
+    {"name": "confirm", "description": "Yes / that's right.", "parameters": {"type": "object", "properties": {}}},
+    {"name": "deny", "description": "No (without a correction).", "parameters": {"type": "object", "properties": {}}},
+]
+
+SYSTEM = (
+    "You label what an Irish farmer says on a phone call to HerdCall, a herd-records line. "
+    "Call one or more tools that capture it. Never answer in prose. Spoken numbers like 'fifty-two' "
+    "are cow management numbers unless followed by mils/ml (a quantity). 'Mils' means millilitres. "
+    "'Bit of a pull' means assisted. Use the corrected value when the farmer corrects themselves. "
+    "If nothing fits, call no tool."
+)
+
+
+def _ctx_message(ctx: Context) -> str:
+    return json.dumps({
+        "pending_questions": ctx.pending, "current_draft": ctx.draft_kind, "last_record": ctx.last_kind,
+        "cow_in_focus": ctx.focus_animal, "known_products": sorted(m.spoken for m in medicines().values()),
+    })
+
+
+class LLMBrain:
+    def __init__(self, base_url: str, api_key: str, model: str, label: str, timeout_s: float = 2.5,
+                 client: httpx.AsyncClient | None = None):
+        self.base_url = base_url.rstrip("/")
+        self.api_key = api_key
+        self.model = model
+        self.name = label
+        self.timeout_s = timeout_s
+        self._client = client
+
+    async def interpret(self, utterance: str, ctx: Context) -> list[Intent]:
+        body = {
+            "model": self.model,
+            "temperature": 0,
+            "messages": [
+                {"role": "system", "content": SYSTEM},
+                {"role": "system", "content": "Conversation state: " + _ctx_message(ctx)},
+                {"role": "user", "content": utterance},
+            ],
+            "tools": [{"type": "function", "function": t} for t in TOOLS],
+            "tool_choice": "auto",
+        }
+        headers = {"Authorization": f"Bearer {self.api_key}", "Content-Type": "application/json"}
+        client = self._client or httpx.AsyncClient(timeout=self.timeout_s, trust_env=False)
+        try:
+            r = await client.post(f"{self.base_url}/chat/completions", json=body, headers=headers,
+                                  timeout=self.timeout_s)
+            r.raise_for_status()
+            data = r.json()
+        finally:
+            if self._client is None:
+                await client.aclose()
+        msg = (data.get("choices") or [{}])[0].get("message") or {}
+        intents: list[Intent] = []
+        for call in msg.get("tool_calls") or []:
+            fn = call.get("function") or {}
+            name = fn.get("name")
+            if name not in INTENTS:
+                continue
+            try:
+                args = json.loads(fn.get("arguments") or "{}")
+            except json.JSONDecodeError:
+                args = {}
+            intents.append(Intent(name, normalise_slots(args if isinstance(args, dict) else {})))
+        return intents or [Intent("unknown")]
+
+
+def normalise_slots(args: dict[str, Any]) -> dict[str, Any]:
+    """Coerce model output into the same shapes the rule parser produces."""
+    out: dict[str, Any] = {}
+    for k, v in args.items():
+        if v in (None, "", "unknown"):
+            continue
+        if k in ("animal", "dam"):
+            s = str(v).strip().lower()
+            if s in ("her", "she", "the cow"):
+                out[k] = "her"
+            else:
+                nums = find_numbers(s)
+                if nums:
+                    out[k] = nums[0].as_int
+        elif k == "quantity_ml":
+            try:
+                out[k] = float(v)
+            except (TypeError, ValueError):
+                nums = find_numbers(str(v))
+                if nums:
+                    out[k] = nums[0].value
+        elif k == "product":
+            med = find_medicine(str(v))
+            out[k] = med.id if med else "?" + str(v)[:40]
+        elif k == "calf_sex":
+            s = str(v).upper()[:1]
+            if s in ("M", "F"):
+                out[k] = s
+        elif k == "vet":
+            name = str(v).strip()
+            if not name.lower().startswith(("dr", "doctor")):
+                name = "Dr. " + name.split()[-1].capitalize()
+            out[k] = name[:60]
+        elif k == "days":
+            try:
+                out[k] = max(1, min(int(v), 31))
+            except (TypeError, ValueError):
+                pass
+        else:
+            out[k] = str(v)[:60]
+    return out
+
+
+class HybridBrain:
+    """LLM first (Groq, then Gemini), deterministic rules if both fail or time out."""
+
+    def __init__(self, brains: list[Any], rules: RuleBrain | None = None):
+        self.brains = brains
+        self.rules = rules or RuleBrain()
+        self.name = "hybrid"
+        self.last_used = "rules"
+        self.last_ms = 0.0
+
+    async def interpret(self, utterance: str, ctx: Context) -> list[Intent]:
+        for brain in self.brains:
+            t0 = time.perf_counter()
+            try:
+                intents = await asyncio.wait_for(brain.interpret(utterance, ctx), timeout=brain.timeout_s + 0.5)
+                self.last_ms = (time.perf_counter() - t0) * 1000
+                if intents and intents[0].name != "unknown":
+                    self.last_used = brain.name
+                    return intents
+            except Exception as exc:  # network, rate limit, bad JSON: fall through  # noqa: BLE001
+                log.warning("brain %s failed: %s", brain.name, type(exc).__name__)
+        t0 = time.perf_counter()
+        intents = self.rules.parse(utterance, ctx)
+        self.last_ms = (time.perf_counter() - t0) * 1000
+        self.last_used = "rules"
+        return intents
+
+
+def build_brain(mode: str | None = None):
+    """BRAIN=rules | hybrid (default hybrid when a key is configured)."""
+    mode = (mode or os.environ.get("BRAIN") or "hybrid").lower()
+    if mode == "rules":
+        return RuleBrain()
+    brains: list[LLMBrain] = []
+    if os.environ.get("GROQ_API_KEY"):
+        brains.append(LLMBrain("https://api.groq.com/openai/v1", os.environ["GROQ_API_KEY"],
+                               os.environ.get("GROQ_MODEL", "openai/gpt-oss-20b"), "groq"))
+    if os.environ.get("GEMINI_API_KEY"):
+        brains.append(LLMBrain("https://generativelanguage.googleapis.com/v1beta/openai",
+                               os.environ["GEMINI_API_KEY"],
+                               os.environ.get("GEMINI_MODEL", "gemini-2.5-flash-lite"), "gemini"))
+    if not brains:
+        return RuleBrain()
+    return HybridBrain(brains)

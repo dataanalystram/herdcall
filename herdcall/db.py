@@ -1,0 +1,173 @@
+"""SQLAlchemy models. SQLite by default, Postgres via DATABASE_URL."""
+
+from __future__ import annotations
+
+import os
+from datetime import date, datetime, timezone
+
+from sqlalchemy import (
+    JSON, Boolean, Date, DateTime, Float, ForeignKey, Integer, String, Text,
+    create_engine, event,
+)
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, sessionmaker
+
+
+def utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+class Herd(Base):
+    __tablename__ = "herds"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(120))
+    herd_no: Mapped[str] = mapped_column(String(20))
+    owner_name: Mapped[str] = mapped_column(String(80))
+    phone: Mapped[str] = mapped_column(String(32), index=True)
+    county: Mapped[str] = mapped_column(String(40), default="Limerick")
+    vet_name: Mapped[str] = mapped_column(String(80), default="")
+    vet_phone: Mapped[str] = mapped_column(String(32), default="")
+    brief_hour: Mapped[int] = mapped_column(Integer, default=7)
+    demo: Mapped[bool] = mapped_column(Boolean, default=True)
+    animals: Mapped[list[Animal]] = relationship(back_populates="herd", cascade="all, delete-orphan")
+
+
+class Animal(Base):
+    __tablename__ = "animals"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    herd_id: Mapped[int] = mapped_column(ForeignKey("herds.id"), index=True)
+    tag: Mapped[str | None] = mapped_column(String(24), nullable=True)
+    mgmt_no: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    name: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    sex: Mapped[str] = mapped_column(String(1))  # F / M
+    breed: Mapped[str] = mapped_column(String(24))
+    category: Mapped[str] = mapped_column(String(16))  # cow heifer calf bull bullock
+    dob: Mapped[date] = mapped_column(Date)
+    lactating: Mapped[bool] = mapped_column(Boolean, default=False)
+    dairy: Mapped[bool] = mapped_column(Boolean, default=False)
+    dam_id: Mapped[int | None] = mapped_column(ForeignKey("animals.id"), nullable=True)
+    status: Mapped[str] = mapped_column(String(12), default="active")
+    tagged_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    registered_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    herd: Mapped[Herd] = relationship(back_populates="animals")
+
+
+class Call(Base):
+    __tablename__ = "calls"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    herd_id: Mapped[int | None] = mapped_column(ForeignKey("herds.id"), nullable=True)
+    call_sid: Mapped[str] = mapped_column(String(64), index=True)
+    from_number: Mapped[str] = mapped_column(String(32), default="")
+    direction: Mapped[str] = mapped_column(String(10), default="inbound")
+    channel: Mapped[str] = mapped_column(String(12), default="phone")  # phone | simulator
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    outcome: Mapped[str] = mapped_column(String(40), default="")
+    handoff: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+
+
+class Turn(Base):
+    __tablename__ = "turns"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    call_id: Mapped[int] = mapped_column(ForeignKey("calls.id"), index=True)
+    role: Mapped[str] = mapped_column(String(10))  # caller | agent | tool | system
+    text: Mapped[str] = mapped_column(Text)
+    heard_text: Mapped[str | None] = mapped_column(Text, nullable=True)
+    interrupted: Mapped[bool] = mapped_column(Boolean, default=False)
+    via: Mapped[str] = mapped_column(String(10), default="speech")  # speech | dtmf
+    latency_ms: Mapped[float | None] = mapped_column(Float, nullable=True)
+    nlu_ms: Mapped[float | None] = mapped_column(Float, nullable=True)
+    brain: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class Event(Base):
+    """One herd record: calving, treatment, death, etc. Voided rows stay for audit."""
+
+    __tablename__ = "events"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    herd_id: Mapped[int] = mapped_column(ForeignKey("herds.id"), index=True)
+    call_id: Mapped[int | None] = mapped_column(ForeignKey("calls.id"), nullable=True)
+    kind: Mapped[str] = mapped_column(String(16))
+    animal_id: Mapped[int | None] = mapped_column(ForeignKey("animals.id"), nullable=True)
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    data: Mapped[dict] = mapped_column(JSON, default=dict)
+    voided: Mapped[bool] = mapped_column(Boolean, default=False)
+    seconds_to_record: Mapped[float | None] = mapped_column(Float, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class Treatment(Base):
+    """Animal Remedies Register row (DAFM record-keeping fields)."""
+
+    __tablename__ = "treatments"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    event_id: Mapped[int] = mapped_column(ForeignKey("events.id"), index=True)
+    herd_id: Mapped[int] = mapped_column(ForeignKey("herds.id"), index=True)
+    animal_id: Mapped[int] = mapped_column(ForeignKey("animals.id"))
+    medicine_id: Mapped[str] = mapped_column(String(40))
+    product_name: Mapped[str] = mapped_column(String(120))
+    licence: Mapped[str] = mapped_column(String(24))
+    quantity_ml: Mapped[float] = mapped_column(Float)
+    administered_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    administered_by: Mapped[str] = mapped_column(String(80))
+    prescribing_vet: Mapped[str] = mapped_column(String(80))
+    meat_clear_on: Mapped[date] = mapped_column(Date)
+    milk_status: Mapped[str] = mapped_column(String(16))
+    milk_clear_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    basis: Mapped[str] = mapped_column(String(200))
+    spc_url: Mapped[str] = mapped_column(String(300))
+    voided: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class Sms(Base):
+    __tablename__ = "sms"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    herd_id: Mapped[int] = mapped_column(ForeignKey("herds.id"), index=True)
+    call_id: Mapped[int | None] = mapped_column(ForeignKey("calls.id"), nullable=True)
+    to: Mapped[str] = mapped_column(String(32))
+    body: Mapped[str] = mapped_column(Text)
+    segments: Mapped[int] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(String(16))  # dry_run | sent | failed
+    provider_sid: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class ScheduledCall(Base):
+    __tablename__ = "scheduled_calls"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    herd_id: Mapped[int] = mapped_column(ForeignKey("herds.id"), index=True)
+    run_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    kind: Mapped[str] = mapped_column(String(16), default="brief")
+    script: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(String(16), default="pending")  # pending placed dry_run failed
+    provider_sid: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+def make_engine(url: str | None = None):
+    url = url or os.environ.get("DATABASE_URL") or "sqlite:///./herdcall.db"
+    if url.startswith("postgres://"):
+        url = url.replace("postgres://", "postgresql+psycopg://", 1)
+    kwargs: dict = {}
+    if url.startswith("sqlite"):
+        kwargs["connect_args"] = {"check_same_thread": False}
+        if url in ("sqlite://", "sqlite:///:memory:"):
+            from sqlalchemy.pool import StaticPool
+            kwargs["poolclass"] = StaticPool
+    engine = create_engine(url, **kwargs)
+    if url.startswith("sqlite"):
+        @event.listens_for(engine, "connect")
+        def _fk_on(dbapi_conn, _):  # pragma: no cover - trivial
+            cur = dbapi_conn.cursor()
+            cur.execute("PRAGMA foreign_keys=ON")
+            cur.close()
+    Base.metadata.create_all(engine)
+    return engine
+
+
+def make_sessionmaker(engine):
+    return sessionmaker(bind=engine, expire_on_commit=False)
