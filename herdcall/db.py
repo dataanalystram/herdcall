@@ -30,6 +30,7 @@ class Herd(Base):
     county: Mapped[str] = mapped_column(String(40), default="Limerick")
     vet_name: Mapped[str] = mapped_column(String(80), default="")
     vet_phone: Mapped[str] = mapped_column(String(32), default="")
+    supplier: Mapped[str] = mapped_column(String(160), default="")  # usual medicine supplier (Art 108(2)(d))
     brief_hour: Mapped[int] = mapped_column(Integer, default=7)
     demo: Mapped[bool] = mapped_column(Boolean, default=True)
     animals: Mapped[list[Animal]] = relationship(back_populates="herd", cascade="all, delete-orphan")
@@ -97,11 +98,19 @@ class Event(Base):
     data: Mapped[dict] = mapped_column(JSON, default=dict)
     voided: Mapped[bool] = mapped_column(Boolean, default=False)
     seconds_to_record: Mapped[float | None] = mapped_column(Float, nullable=True)
+    revision: Mapped[int] = mapped_column(Integer, default=1)
+    supersedes_id: Mapped[int | None] = mapped_column(ForeignKey("events.id"), nullable=True)
+    confirmed_via: Mapped[str] = mapped_column(String(10), default="speech")  # speech | dtmf | seed
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
 class Treatment(Base):
-    """Animal Remedies Register row (DAFM record-keeping fields)."""
+    """Animal Remedies Register row.
+
+    Fields follow Regulation (EU) 2019/6 Art 108(2) (a)-(i) plus the DAFM register
+    fields (person who administered, date withdrawal expires). Withdrawal is stored
+    as END dates (Bord Bia), and the period is stored even when it is zero.
+    """
 
     __tablename__ = "treatments"
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -112,9 +121,16 @@ class Treatment(Base):
     product_name: Mapped[str] = mapped_column(String(120))
     licence: Mapped[str] = mapped_column(String(24))
     quantity_ml: Mapped[float] = mapped_column(Float)
-    administered_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    administered_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))  # (a) first administration
+    course_days: Mapped[int] = mapped_column(Integer, default=1)  # (i) duration of treatment
+    last_dose_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     administered_by: Mapped[str] = mapped_column(String(80))
-    prescribing_vet: Mapped[str] = mapped_column(String(80))
+    prescribing_vet: Mapped[str] = mapped_column(String(80))  # (g)
+    prescribing_vet_contact: Mapped[str] = mapped_column(String(80), default="")
+    supplier: Mapped[str] = mapped_column(String(160), default="")  # (d) blank = to complete
+    evidence_of_acquisition: Mapped[str] = mapped_column(String(160), default="")  # (e) blank = to complete
+    meat_withdrawal_days: Mapped[int] = mapped_column(Integer, default=0)  # (h) even if zero
+    milk_withdrawal_hours: Mapped[int | None] = mapped_column(Integer, nullable=True)
     meat_clear_on: Mapped[date] = mapped_column(Date)
     milk_status: Mapped[str] = mapped_column(String(16))
     milk_clear_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
