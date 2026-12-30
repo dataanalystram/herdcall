@@ -267,7 +267,7 @@ export default function Phone({ compact = false, onCallStart }) {
               </button>
             )}
           </div>
-          <button type="button" onClick={() => call.current?.hangUp()} disabled={!active} className="flex min-h-11 items-center gap-2 rounded-[10px] bg-rust px-4 text-sm font-semibold text-paper disabled:opacity-40">
+          <button type="button" onClick={() => call.current?.hangUp()} disabled={!active} className="flex min-h-11 items-center gap-2 rounded-[10px] bg-rust px-4 text-sm font-semibold text-paper disabled:border disabled:border-white/20 disabled:bg-transparent disabled:text-paper/60">
             <PhoneOff size={17} aria-hidden /> Hang up
           </button>
         </div>

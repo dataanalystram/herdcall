@@ -120,7 +120,7 @@ function LiveCall({ live, connected }) {
           ['transcript', 'Transcript'],
           ['wire', 'Protocol log'],
         ].map(([k, label]) => (
-          <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`min-h-9 rounded-[4px] px-3 ${tab === k ? 'bg-ink text-paper' : 'hover:bg-paper-2'}`}>
+          <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`min-h-11 rounded-[4px] px-4 ${tab === k ? 'bg-ink text-paper' : 'hover:bg-paper-2'}`}>
             {label}
           </button>
         ))}
