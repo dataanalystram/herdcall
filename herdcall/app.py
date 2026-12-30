@@ -11,6 +11,7 @@ import asyncio
 import json
 import logging
 import os
+import re
 import secrets
 import time
 from collections import defaultdict, deque
@@ -43,6 +44,7 @@ from .twiml import (
     dial_status_twiml,
     handoff_twiml,
     hangup_twiml,
+    place_call,
     valid_signature,
     whisper_answer_twiml,
     whisper_twiml,
@@ -91,6 +93,8 @@ def create_app(database_url: str | None = None, brain: Any = None, sim_brain: An
     validate = os.environ.get("VALIDATE_TWILIO", "1") == "1" and bool(auth_token)
     sim_limiter = RateLimiter(int(os.environ.get("SIM_SESSIONS_PER_HOUR", "30")), 3600)
     reset_limiter = RateLimiter(6, 3600)
+    call_me_ip = RateLimiter(int(os.environ.get("CALL_ME_PER_HOUR", "3")), 3600)
+    call_me_all = RateLimiter(int(os.environ.get("CALL_ME_PER_DAY", "25")), 86400)
     handoffs: dict[str, dict[str, Any]] = {}
     max_sim = int(os.environ.get("SIM_MAX_CONCURRENT", "20"))
     live_sims: set[int] = set()
@@ -166,7 +170,8 @@ def create_app(database_url: str | None = None, brain: Any = None, sim_brain: An
             "llm_providers": brains,
             "fallback": "rules",
             "twilio_signature_validation": validate,
-            "twilio_live": os.environ.get("TWILIO_LIVE") == "1",
+            "twilio_live": twilio_live(),
+            "call_me": twilio_live(),
             "phone_number": os.environ.get("PUBLIC_PHONE_NUMBER", ""),
             "sms": "live" if sms.live else "dry_run",
             "medicines": len(medicines()),
@@ -413,6 +418,56 @@ def create_app(database_url: str | None = None, brain: Any = None, sim_brain: An
                     "last": ({"run_at": _iso(last.run_at), "status": last.status} if last else None),
                     "now": now.isoformat()}
 
+    def twilio_live() -> bool:
+        return os.environ.get("TWILIO_LIVE") == "1" and all(
+            os.environ.get(k) for k in ("TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_FROM_NUMBER"))
+
+    @app.post("/api/call-me")
+    async def call_me(request: Request):
+        """Judges' outbound trigger: HerdCall rings the number given, either with this morning's 7 am brief
+        (mode=brief) or as the normal records line (mode=log). Rate limited; only when Twilio is live."""
+        try:
+            body = await request.json()
+        except Exception:  # noqa: BLE001
+            body = {}
+        if not isinstance(body, dict):
+            body = {}
+        phone = re.sub(r"[\s()-]", "", str(body.get("phone", "")))[:20]
+        mode = "brief" if body.get("mode") == "brief" else "log"
+        if not E164.match(phone):
+            raise HTTPException(422, "give the number in international format, like +353 87 123 4567")
+        if not twilio_live():
+            return JSONResponse({"placed": False, "live": False,
+                                 "message": "The phone line is not live on this deployment yet. Use the in-browser "
+                                            "call instead; it runs the same dialogue code."}, status_code=503)
+        ip = _client_ip(dict(request.headers), request.client.host if request.client else "?")
+        if not call_me_ip.allow(ip) or not call_me_all.allow("all"):
+            raise HTTPException(429, "too many call requests; try again later")
+        base = public_base(request)
+        ws = base.replace("https://", "wss://").replace("http://", "ws://") + "/ws"
+        hid = herd_id()
+        with Session() as s:
+            herd = s.get(Herd, hid)
+            owner = herd.owner_name
+            if mode == "brief":
+                script = build_brief(s, herd, datetime.now(TZ)) or \
+                    f"Morning {owner}, HerdCall here. Nothing is due today. Talk to me if you need anything."
+                greeting, params = script, {"mode": "brief", "herd_id": str(hid), "script": script}
+            else:
+                greeting = (f"Hello {owner}, HerdCall here. I'm an AI and I'll write it down for you. "
+                            "Tell me what happened.")
+                params = {"herd_id": str(hid)}
+            nums = [a.mgmt_no for a in herd.animals if a.mgmt_no is not None]
+        twiml = conversation_relay_twiml(ws, greeting, build_hints(nums), params, action_url=base + "/connect-action")
+        try:
+            sid = await place_call(phone, twiml, os.environ["TWILIO_ACCOUNT_SID"], os.environ["TWILIO_AUTH_TOKEN"],
+                                   os.environ["TWILIO_FROM_NUMBER"])
+        except Exception as exc:  # noqa: BLE001
+            log.warning("call-me failed: %s", type(exc).__name__)
+            raise HTTPException(502, "Twilio did not accept the call; check the number can receive calls") from exc
+        bus.publish("call_me", mode=mode, to_tail=phone[-3:])
+        return {"placed": True, "live": True, "mode": mode, "sid_tail": (sid or "")[-6:]}
+
     @app.post("/api/demo/reset")
     def demo_reset(request: Request):
         ip = _client_ip(dict(request.headers), request.client.host if request.client else "?")
@@ -472,6 +527,9 @@ def create_app(database_url: str | None = None, brain: Any = None, sim_brain: An
         return JSONResponse({"name": "HerdCall", "hint": "build the web app: cd web && npm ci && npm run build"})
 
     return app
+
+
+E164 = re.compile(r"^\+[1-9]\d{7,14}$")
 
 
 def _iso(dt: datetime | None) -> str | None:
