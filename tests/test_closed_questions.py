@@ -96,3 +96,13 @@ async def test_yes_confirm_never_reaches_model(d_spy, Session):
     spy.name_ = "deny"  # a model that would say no
     r = await d.handle("yes")
     assert spy.calls == before and r.text.startswith("Saved")
+
+
+# ---------------------------------------------------------------- QA: "Go on." came back after the guide
+async def test_go_on_never_returns_after_guided_question(dialogue):
+    texts = [(await dialogue.handle(u)).text for u in
+             ["Forty-seven", "yes", "forty-seven", "hmm", "forty-seven", "right"]]
+    guided_at = next(i for i, t in enumerate(texts) if "What happened with" in t)
+    for t in texts[guided_at:]:
+        assert not t.endswith("Go on."), texts
+    assert any("What did she get" in t for t in texts[guided_at + 1:]), texts

@@ -111,6 +111,7 @@ class Dialogue:
         self.product_options: tuple[str, ...] = ()
         self.unknown_product = ""
         self.go_on_count = 0  # consecutive bare "Go on." replies; capped at 1
+        self.guided = False  # once a guided question was needed, no more bare "Go on." this call
         with self.Session() as s:
             herd = s.get(Herd, herd_id)
             if herd is None:
@@ -172,17 +173,22 @@ class Dialogue:
         return self._remember(Reply(text, expect_dtmf=self.state == "dtmf"))
 
     def _go_on(self, text: str) -> str:
-        """At most one bare 'Go on.' in a row; after that, a guided question so the caller is never stuck."""
+        """At most one bare 'Go on.' per call. Once the caller has needed a guided question, every later
+        'Go on.' is replaced by a short question too, so the line never falls back to 'Go on.'."""
         self.go_on_count += 1
-        if self.go_on_count <= 1:
+        if self.go_on_count <= 1 and not self.guided:
             return text or "Go on."
-        self.go_on_count = 0
         head = text[: -len("Go on.")].strip() if text.endswith("Go on.") else text
         if self.focus is not None:
-            guide = (f"What happened with {say_number(self.focus)}? Tell me what you gave her and how many mils, "
-                     f"or say she calved. Or ask me when her milk is clear.")
+            if self.guided:
+                guide = "What did she get, or did she calve?"
+            else:
+                guide = (f"What happened with {say_number(self.focus)}? Tell me what you gave her and how many "
+                         "mils, or say she calved. Or ask me when her milk is clear.")
         else:
-            guide = HELP
+            guide = "Tell me what you gave and how many mils, or that a cow calved." if self.guided else HELP
+        self.guided = True
+        self.go_on_count = 0
         return f"{head} {guide}".strip()
 
     def _remember(self, reply: Reply) -> Reply:
@@ -234,7 +240,7 @@ class Dialogue:
             parts.extend(self._advance())
             return self._remember(Reply(" ".join(parts), expect_dtmf=self.state == "dtmf"))
         self.state = "idle"
-        return self._remember(Reply(f"Got it, {say_number(mgmt)}. Go on."))
+        return self._remember(Reply(self._go_on(f"Got it, {say_number(mgmt)}. Go on.")))
 
     def on_silence(self, stage: int) -> Reply:
         """Caller said nothing. Stage 1 nudge, 2 offer the keypad, 3 end the call politely."""
