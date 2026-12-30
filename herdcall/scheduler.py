@@ -58,7 +58,7 @@ def build_brief(s: Session, herd: Herd, now: datetime) -> str:
         elif i.kind == "register":
             jobs.append(f"register {_spoken(i.label)} by {say_date(i.due, today)}")
         elif i.kind == "milk_clear" and i.due == today:
-            jobs.append(f"{_spoken(i.label)}'s milk can go back in the tank today")
+            jobs.append(f"{_spoken(i.label)}'s label milk withdrawal ends today; test before her milk goes in the tank")
         elif i.kind == "meat_clear" and i.due <= today + timedelta(days=1):
             jobs.append(f"{_spoken(i.label)} is clear for slaughter {say_date(i.due, today)}")
     if not jobs:

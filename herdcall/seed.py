@@ -40,6 +40,7 @@ def reset_demo(s: Session, today: date | None = None) -> int:
     rnd = random.Random(52)
     herd = Herd(name="Ballyhoura View Farm (demo)", herd_no=HERD_NO, owner_name="Ram",
                 phone="+353000000000", county="Limerick", vet_name="Dr. Hayes", vet_phone="+353000000001",
+                supplier="Ballyhoura Vet Supplies (demo), Main St, Kilfinane, Co. Limerick",
                 brief_hour=7, demo=True)
     s.add(herd)
     s.flush()
@@ -72,7 +73,7 @@ def reset_demo(s: Session, today: date | None = None) -> int:
             calf.tag = _tag(100 + dam_no, rnd)
         s.add(calf)
         s.flush()
-        s.add(Event(herd_id=herd.id, kind="calving", animal_id=dam.id,
+        s.add(Event(herd_id=herd.id, kind="calving", animal_id=dam.id, confirmed_via="seed",
                     occurred_at=datetime.combine(dob, datetime.min.time(), tzinfo=TZ).replace(hour=6),
                     data={"dam": dam_no, "calf_id": calf.id, "calf_sex": sex, "sire_breed": sire,
                           "calving_ease": "unassisted", "seeded": True}))
@@ -81,12 +82,20 @@ def reset_demo(s: Session, today: date | None = None) -> int:
         at = datetime.combine(today - timedelta(days=days_ago), datetime.min.time(), tzinfo=TZ).replace(hour=hour)
         w = compute_withdrawal(med, at)
         ev = Event(herd_id=herd.id, kind="treatment", animal_id=cows[n].id, occurred_at=at,
+                   confirmed_via="seed",
                    data={"animal": n, "product": med.name, "medicine_id": med.id, "quantity_ml": float(qty),
+                         "administered_by": "Ram", "vet": "Dr. Hayes", "course_days": 1,
+                         "meat_withdrawal_days": med.meat_days, "meat_clear_on": w.meat_clear_on.isoformat(),
+                         "milk_status": w.milk_status, "milk_withdrawal_hours": med.milk_hours,
+                         "milk_clear_at": w.milk_clear_at.isoformat() if w.milk_clear_at else None,
                          "seeded": True})
         s.add(ev)
         s.flush()
         s.add(Treatment(event_id=ev.id, herd_id=herd.id, animal_id=cows[n].id, medicine_id=med.id,
                         product_name=med.name, licence=med.licence, quantity_ml=float(qty), administered_at=at,
+                        course_days=1, last_dose_at=w.last_dose_at, prescribing_vet_contact="+353000000001",
+                        supplier=herd.supplier, evidence_of_acquisition=f"Invoice D-{1000 + n} (demo)",
+                        meat_withdrawal_days=med.meat_days, milk_withdrawal_hours=med.milk_hours,
                         administered_by="Ram", prescribing_vet="Dr. Hayes", meat_clear_on=w.meat_clear_on,
                         milk_status=w.milk_status, milk_clear_at=w.milk_clear_at, basis=w.basis,
                         spc_url=med.spc_url))

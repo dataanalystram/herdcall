@@ -76,20 +76,20 @@ def due_items(s: Session, herd_id: int, now: datetime, days: int = 14) -> list[D
                                             Animal.status == "active")).all()
     dams = {a.id: a for a in s.scalars(select(Animal).where(Animal.herd_id == herd_id)).all()}
     for c in calves:
-        tag_by, reg_by = calf_deadlines(c.dob)
+        tag_by, reg_by = calf_deadlines(c.dob, tagged_on=c.tagged_on)
         dam = dams.get(c.dam_id) if c.dam_id else None
         label = f"{dam.mgmt_no}'s calf" if dam and dam.mgmt_no is not None else animal_label(c)
         if c.tagged_on is None and tag_by <= horizon:
             out.append(Due("tag", tag_by, c.id, label, "Tag within 20 days of birth"))
         if c.registered_on is None and reg_by <= horizon:
-            out.append(Due("register", reg_by, c.id, label, "Register within 27 days of birth"))
+            out.append(Due("register", reg_by, c.id, label, "Register within 27 days of birth (or 7 days after tagging)"))
     for t in active_withdrawals(s, herd_id, now):
         a = dams.get(t.animal_id)
         label = animal_label(a) if a else str(t.animal_id)
         if t.milk_status == "withdrawal" and t.milk_clear_at and _aware(t.milk_clear_at).date() <= horizon \
                 and _aware(t.milk_clear_at) > now:
             out.append(Due("milk_clear", _aware(t.milk_clear_at).astimezone(TZ).date(), t.animal_id, label,
-                           f"Milk back in tank from {_aware(t.milk_clear_at).astimezone(TZ):%a %H:%M} ({t.product_name})"))
+                           f"Label milk withdrawal ends {_aware(t.milk_clear_at).astimezone(TZ):%a %H:%M}; test before tank ({t.product_name})"))
         if today < t.meat_clear_on <= horizon:
             out.append(Due("meat_clear", t.meat_clear_on, t.animal_id, label,
                            f"Clear for slaughter ({t.product_name})"))
