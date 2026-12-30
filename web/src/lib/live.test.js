@@ -1,0 +1,40 @@
+import { describe, it, expect } from 'vitest'
+import { liveReducer, initialLive, percentile } from './live.js'
+
+const run = (events) => events.reduce(liveReducer, initialLive)
+
+describe('live call reducer (SSE events)', () => {
+  it('follows one call: turns, wire, interrupt, latency, end', () => {
+    const s = run([
+      { type: 'call_started', call_id: 7, channel: 'phone', direction: 'inbound' },
+      { type: 'wire', call_id: 7, dir: 'in', msg: { type: 'setup' } },
+      { type: 'turn', call_id: 7, turn_id: 1, role: 'agent', text: 'Hello' },
+      { type: 'turn', call_id: 99, turn_id: 2, role: 'agent', text: 'other call' },
+      { type: 'interrupted', call_id: 7, turn_id: 1, heard: 'Hel' },
+      { type: 'latency', call_id: 7, turn_ms: 120 },
+      { type: 'call_ended', call_id: 7 },
+    ])
+    expect(s.turns).toHaveLength(1)
+    expect(s.turns[0]).toMatchObject({ interrupted: true, heard: 'Hel' })
+    expect(s.wire).toHaveLength(1)
+    expect(s.latency[0].turn).toBe(120)
+    expect(s.status).toBe('ended')
+  })
+  it('a draft waits for yes and clears on record', () => {
+    let s = run([{ type: 'call_started', call_id: 1 }, { type: 'draft', kind: 'treatment', slots: { animal: 52 }, revision: 1 }])
+    expect(s.draft.kind).toBe('treatment')
+    s = liveReducer(s, { type: 'record', call_id: 1 })
+    expect(s.draft).toBeNull()
+  })
+  it('wire log is capped', () => {
+    const evs = [{ type: 'call_started', call_id: 1 }, ...Array.from({ length: 200 }, () => ({ type: 'wire', call_id: 1, dir: 'out', msg: {} }))]
+    expect(run(evs).wire.length).toBe(80)
+  })
+  it('reset clears the view', () => {
+    expect(run([{ type: 'call_started', call_id: 1 }, { type: 'reset' }])).toEqual(initialLive)
+  })
+  it('percentile', () => {
+    expect(percentile([30, 10, 20, null], 0.5)).toBe(20)
+    expect(percentile([], 0.5)).toBeNull()
+  })
+})
